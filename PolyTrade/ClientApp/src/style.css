@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --brand: 11 92 173; --brand-dark: 8 66 125; --brand-light: 231 240 250; }
+
+@layer components {
+  .container-site { @apply mx-auto w-full max-w-site px-4 sm:px-6; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-brand text-white hover:bg-brand-dark; }
+  .btn-outline { @apply btn border border-slate-300 bg-white text-slate-700 hover:border-brand hover:text-brand; }
+  .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
+  .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .input { @apply block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-brand focus:ring-brand; }
+  .label { @apply mb-1 block text-sm font-medium text-slate-700; }
+  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-virgin { @apply badge bg-sky-100 text-sky-800; }
+  .badge-recycled { @apply badge bg-emerald-100 text-emerald-800; }
+  .section-title { @apply text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[0.18em] text-brand; }
+  .table-wrap { @apply overflow-x-auto rounded-xl border border-slate-200 bg-white; }
+  .table { @apply min-w-full divide-y divide-slate-200 text-sm; }
+  .table th { @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .table td { @apply px-4 py-3 align-top; }
+  .prose-plain { @apply whitespace-pre-line leading-relaxed text-slate-600; }
+}

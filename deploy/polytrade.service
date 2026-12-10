@@ -1,0 +1,18 @@
+# /etc/systemd/system/polytrade.service
+[Unit]
+Description=PolyTrade Cloud (websites for plastic traders)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/polytrade/app
+ExecStart=/opt/polytrade/app/PolyTrade --urls http://127.0.0.1:5000
+Restart=always
+RestartSec=5
+User=polytrade
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DataDir=/opt/polytrade/data
+# Secrets live in this file (chmod 600), see README:
+EnvironmentFile=/opt/polytrade/polytrade.env
+
+[Install]
+WantedBy=multi-user.target

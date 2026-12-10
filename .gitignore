@@ -1,0 +1,10 @@
+PolyTrade/bin/
+PolyTrade/obj/
+PolyTrade/App_Data/
+PolyTrade/wwwroot/
+PolyTrade/ClientApp/node_modules/
+PolyTrade/*.db
+PolyTrade/*.db-shm
+PolyTrade/*.db-wal
+PolyTrade/appsettings.Production.json
+out/
