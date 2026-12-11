@@ -84,7 +84,7 @@ Windows server / IIS also works: publish with `-r win-x64`, host it in IIS, and 
 | `Platform:ManualPaymentInstructions` | Your UPI or bank details, shown on the trader billing page |
 | `Seed:SuperAdminEmail` / `Password` | Your owner login, created on first start only |
 | `Seed:DemoTenant` | Creates the `demo` website (handy for showing to customers) |
-| `Smtp:*` | Email for enquiry alerts and sign-ups (Gmail app password, Zoho, etc.) |
+| `Smtp:*` | Email for enquiry alerts to customers (Gmail app password, Zoho, etc.) |
 | `Razorpay:KeyId` / `KeySecret` | Turns on online payments |
 | `DataDir` | Where the database and uploaded images are stored |
 
