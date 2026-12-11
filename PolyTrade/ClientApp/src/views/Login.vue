@@ -28,7 +28,7 @@ async function submit() {
       <div class="mb-6 text-center">
         <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-xl font-black text-white">{{ (name || '?')[0] }}</div>
         <h1 class="mt-4 text-xl font-bold text-slate-900">{{ name }}</h1>
-        <p class="text-sm text-slate-500">{{ isSuper ? 'Platform owner login' : 'Website admin login' }}</p>
+        <p class="text-sm text-slate-500">{{ isSuper ? 'Super user login' : 'Website admin login' }}</p>
       </div>
       <form class="card space-y-4 p-6" @submit.prevent="submit">
         <div><label class="label" for="email">Email</label><input id="email" v-model="form.email" type="email" class="input" required autocomplete="username" /></div>
@@ -36,7 +36,7 @@ async function submit() {
         <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
         <button class="btn-primary w-full" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
       </form>
-      <p class="mt-4 text-center text-sm"><RouterLink to="/" class="text-slate-500 hover:text-brand">← Back to website</RouterLink></p>
+      <p v-if="!isSuper" class="mt-4 text-center text-sm"><RouterLink to="/" class="text-slate-500 hover:text-brand">← Back to website</RouterLink></p>
     </div>
   </div>
 </template>

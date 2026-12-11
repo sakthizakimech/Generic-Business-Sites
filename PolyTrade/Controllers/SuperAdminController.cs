@@ -80,7 +80,8 @@ public class SuperAdminController : ControllerBase
     }
 
     public record CreateTenantIn(string CompanyName, string Slug, string OwnerName, string Email, string? Phone, string Password,
-        int PlanId, int Years, bool Trial, decimal? Amount, string? Reference);
+        int PlanId, int Years, bool Trial, decimal? Amount, string? Reference,
+        string? CustomDomain, bool DomainVerified, string? Address, string? GstNo, string? WhatsApp);
 
     [HttpPost("tenants")]
     public async Task<IActionResult> CreateTenant(CreateTenantIn input)
@@ -94,11 +95,27 @@ public class SuperAdminController : ControllerBase
         if ((input.Password ?? "").Length < 8) return BadRequest(new { error = "Password must be at least 8 characters." });
         var plan = await _db.Plans.FindAsync(input.PlanId);
         if (plan == null) return BadRequest(new { error = "Choose a plan." });
+        string? domain = null;
+        if (!string.IsNullOrWhiteSpace(input.CustomDomain))
+        {
+            domain = Helpers.NormalizeDomain(input.CustomDomain);
+            if (domain == null) return BadRequest(new { error = "Domain should look like acmepolymers.com" });
+            if (await _db.Tenants.AnyAsync(t => t.CustomDomain == domain)) return BadRequest(new { error = "That domain is already used by another customer." });
+        }
         var ends = input.Trial ? DateTime.UtcNow.AddDays(_p.TrialDays) : DateTime.UtcNow.AddYears(Math.Clamp(input.Years, 1, 10));
         var t = await TenantFactory.CreateAsync(_db, input.CompanyName.Trim(), slug, Helpers.Clean(input.OwnerName, 100) ?? input.CompanyName,
             email, Helpers.Clean(input.Phone, 40), input.Password!, plan, ends, input.Trial,
             input.Trial ? 0 : input.Amount ?? plan.PriceYearly * Math.Clamp(input.Years, 1, 10), input.Trial ? "Trial" : "Manual");
-        return Ok(new { t.Id, url = _p.SiteUrl(t) });
+
+        if (domain != null) { t.CustomDomain = domain; t.CustomDomainVerified = input.DomainVerified; }
+        if (!input.Trial && !string.IsNullOrWhiteSpace(input.Reference))
+            await _db.SubscriptionPayments.Where(s => s.TenantId == t.Id).ExecuteUpdateAsync(x => x.SetProperty(s => s.Reference, Helpers.Clean(input.Reference, 200)));
+        var profile = await _db.SiteProfiles.IgnoreQueryFilters().FirstAsync(p => p.TenantId == t.Id);
+        profile.Address = Helpers.Clean(input.Address, 500);
+        profile.GstNo = Helpers.Clean(input.GstNo, 30)?.ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(input.WhatsApp)) profile.WhatsApp = Helpers.Clean(input.WhatsApp, 40);
+        await _db.SaveChangesAsync();
+        return Ok(new { t.Id, url = _p.SiteUrl(t), adminUrl = _p.SiteUrl(t) + "/admin" });
     }
 
     [HttpGet("tenants/{id:int}")]
@@ -109,7 +126,7 @@ public class SuperAdminController : ControllerBase
         var payments = await _db.SubscriptionPayments.AsNoTracking().Where(s => s.TenantId == id).OrderByDescending(s => s.CreatedAt)
             .Select(s => new { s.Id, plan = s.Plan!.Name, s.PeriodStart, s.PeriodEnd, s.Amount, s.Currency, s.Method, s.Reference, s.Notes, s.CreatedAt }).ToListAsync();
         var users = await _db.Users.AsNoTracking().Where(u => u.TenantId == id).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync();
-        return Ok(new { tenant = t, url = _p.SiteUrl(t), payments, users });
+        return Ok(new { tenant = t, url = _p.SiteUrl(t), cnameTarget = _p.CnameTarget, payments, users });
     }
 
     public record UpdateTenantIn(string Name, string OwnerEmail, string? OwnerPhone, int PlanId, bool IsSuspended, DateTime? SubscriptionEndsAt);
@@ -156,6 +173,39 @@ public class SuperAdminController : ControllerBase
         u.PasswordHash = BCrypt.Net.BCrypt.HashPassword(input.Password);
         await _db.SaveChangesAsync();
         return Ok(new { ok = true, email = u.Email });
+    }
+
+    public record SuperDomainIn(string? Domain, bool Verified);
+
+    /// <summary>Super user sets, changes or removes a customer's own domain.</summary>
+    [HttpPut("tenants/{id:int}/domain")]
+    public async Task<IActionResult> SetDomain(int id, SuperDomainIn input)
+    {
+        var t = await _db.Tenants.FindAsync(id);
+        if (t == null) return NotFound();
+        TenantMiddleware.Invalidate(_cache, t);
+        if (string.IsNullOrWhiteSpace(input.Domain))
+        {
+            t.CustomDomain = null; t.CustomDomainVerified = false;
+        }
+        else
+        {
+            var d = Helpers.NormalizeDomain(input.Domain);
+            if (d == null) return BadRequest(new { error = "Domain should look like acmepolymers.com" });
+            if (d == _p.Domain || d.EndsWith("." + _p.Domain)) return BadRequest(new { error = "That domain belongs to the platform." });
+            if (await _db.Tenants.AnyAsync(x => x.CustomDomain == d && x.Id != id)) return BadRequest(new { error = "That domain is already used by another customer." });
+            if (t.CustomDomain != d) t.DomainVerifyToken = "pt-" + Helpers.RandomToken(12);
+            t.CustomDomain = d; t.CustomDomainVerified = input.Verified;
+        }
+        await _db.SaveChangesAsync();
+        return Ok(new { ok = true });
+    }
+
+    [HttpGet("check-slug")]
+    public async Task<IActionResult> CheckSlug(string slug)
+    {
+        slug = (slug ?? "").Trim().ToLowerInvariant();
+        return Ok(new { available = Helpers.IsValidSubdomain(slug) && !await _db.Tenants.AnyAsync(t => t.Slug == slug) });
     }
 
     [HttpPost("tenants/{id:int}/verify-domain")]

@@ -121,8 +121,8 @@ app.MapFallback("/api/{**rest}", () => Results.NotFound(new { error = "Not found
 // ---------------------------------------------------------------- SEO: robots.txt and sitemap.xml per trader site
 app.MapGet("/robots.txt", (TenantContext ctx, IOptions<PlatformOptions> p) =>
 {
-    var baseUrl = ctx.Tenant != null ? p.Value.SiteUrl(ctx.Tenant) : $"{p.Value.PublicScheme}://{p.Value.Domain}{p.Value.PublicPortSuffix}";
-    return Results.Text($"User-agent: *\nDisallow: /admin\nDisallow: /super\nDisallow: /api/\nSitemap: {baseUrl}/sitemap.xml\n");
+    if (ctx.Tenant == null) return Results.Text("User-agent: *\nDisallow: /\n"); // platform panel is private
+    return Results.Text($"User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: {p.Value.SiteUrl(ctx.Tenant)}/sitemap.xml\n");
 });
 app.MapGet("/sitemap.xml", async (TenantContext ctx, AppDbContext db, IOptions<PlatformOptions> p) =>
 {
@@ -136,8 +136,7 @@ app.MapGet("/sitemap.xml", async (TenantContext ctx, AppDbContext db, IOptions<P
     }
     else
     {
-        var b = $"{p.Value.PublicScheme}://{p.Value.Domain}{p.Value.PublicPortSuffix}";
-        Url(b); Url(b + "/signup");
+        // Platform host only has the super user panel: nothing to index.
     }
     sb.Append("</urlset>");
     return Results.Content(sb.ToString(), "application/xml");
@@ -152,8 +151,8 @@ app.MapFallback(async (HttpContext h, TenantContext ctx, AppDbContext db, IOptio
     string html;
     using (var r = new StreamReader(file.CreateReadStream())) html = await r.ReadToEndAsync();
 
-    string title = p.Value.Name + " – Websites for Plastic Raw Material Traders";
-    string desc = "Get a professional, mobile-friendly website for your virgin and recycled plastic raw material business. Product catalogue, enquiries, customers and your own domain.";
+    string title = p.Value.Name + " – Admin";
+    string desc = p.Value.Name;
     string? image = null;
     if (ctx.Tenant != null)
     {

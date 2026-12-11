@@ -10,7 +10,7 @@ onMounted(async () => { s.value = await api.get('/api/super/stats') })
 <template>
   <div v-if="s" class="space-y-6">
     <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <StatCard label="Paying traders" :value="s.active" icon="building" tone="green" :hint="`${s.tenants} websites in total`" />
+      <StatCard label="Paying customers" :value="s.active" icon="building" tone="green" :hint="`${s.tenants} websites in total`" />
       <StatCard label="On free trial" :value="s.trials" icon="clock" tone="amber" />
       <StatCard label="Expired / suspended" :value="`${s.expired} / ${s.suspended}`" icon="lock" tone="red" />
       <StatCard label="Revenue this year" :value="money(s.revenueThisYear)" icon="rupee" :hint="`${money(s.revenueTotal)} all time`" />

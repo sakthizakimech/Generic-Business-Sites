@@ -5,8 +5,7 @@ import { store } from './store'
 const SiteLayout = () => import('./views/site/SiteLayout.vue')
 // Trader admin
 const AdminLayout = () => import('./views/admin/AdminLayout.vue')
-// Platform (your SaaS)
-const PlatformLayout = () => import('./views/platform/PlatformLayout.vue')
+// Super user panel (platform owner)
 const SuperLayout = () => import('./views/super/SuperLayout.vue')
 const Login = () => import('./views/Login.vue')
 
@@ -43,23 +42,19 @@ function tenantRoutes() {
 
 function platformRoutes() {
   return [
-    { path: '/super/login', component: Login, meta: { title: 'Owner login', super: true } },
+    { path: '/super/login', component: Login, meta: { title: 'Super user login', super: true } },
     {
       path: '/super', component: SuperLayout, meta: { auth: 'SuperAdmin' }, children: [
         { path: '', component: () => import('./views/super/Dashboard.vue'), meta: { title: 'Overview' } },
-        { path: 'tenants', component: () => import('./views/super/Tenants.vue'), meta: { title: 'Customers (traders)' } },
-        { path: 'tenants/:id', component: () => import('./views/super/TenantDetail.vue'), meta: { title: 'Trader' } },
+        { path: 'tenants', component: () => import('./views/super/Tenants.vue'), meta: { title: 'Customers' } },
+        { path: 'tenants/:id', component: () => import('./views/super/TenantDetail.vue'), meta: { title: 'Customer' } },
         { path: 'plans', component: () => import('./views/super/Plans.vue'), meta: { title: 'Plans & pricing' } },
         { path: 'account', component: () => import('./views/Account.vue'), meta: { title: 'My account' } },
       ],
     },
-    {
-      path: '/', component: PlatformLayout, children: [
-        { path: '', component: () => import('./views/platform/Landing.vue') },
-        { path: 'signup', component: () => import('./views/platform/Signup.vue') },
-        { path: ':rest(.*)*', component: () => import('./views/site/NotFound.vue') },
-      ],
-    },
+    // No public pages on the platform domain: customers are onboarded only by the super user.
+    { path: '/', redirect: '/super' },
+    { path: '/:rest(.*)*', redirect: '/super' },
   ]
 }
 

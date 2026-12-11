@@ -29,7 +29,7 @@ public static class Seeder
             var pwd = cfg["Seed:SuperAdminPassword"];
             var generated = string.IsNullOrWhiteSpace(pwd);
             if (generated) pwd = Helpers.RandomToken(6);
-            db.Users.Add(new User { Email = email, Name = "Platform Owner", Role = Roles.SuperAdmin, PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd) });
+            db.Users.Add(new User { Email = email, Name = "Super User", Role = Roles.SuperAdmin, PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd) });
             await db.SaveChangesAsync();
             log.LogWarning("Super admin created: {Email} / {Password}  (change it after first login)", email, generated ? pwd : "(from configuration)");
         }

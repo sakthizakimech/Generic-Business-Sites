@@ -52,7 +52,7 @@ async function pay(plan) {
     </div>
 
     <div>
-      <h2 class="text-lg font-semibold text-slate-900">{{ b.isTrial ? 'Choose a plan' : 'Renew or upgrade' }}</h2>
+      <h2 class="text-lg font-semibold text-slate-900">Plans</h2>
       <p class="text-sm text-slate-500">Yearly subscription. Renewing early adds one year to your current end date.</p>
       <div class="mt-4 grid gap-4 md:grid-cols-3">
         <div v-for="pl in b.plans" :key="pl.id" class="card flex flex-col p-6" :class="pl.id === b.plan?.id ? 'ring-2 ring-brand' : ''">
@@ -69,7 +69,7 @@ async function pay(plan) {
     </div>
 
     <div v-if="!b.onlinePayment" class="card p-6">
-      <h2 class="font-semibold text-slate-900">How to pay</h2>
+      <h2 class="font-semibold text-slate-900">How to renew or upgrade</h2>
       <p class="prose-plain mt-2 text-sm">{{ b.manualInstructions || 'Please contact us to renew your subscription.' }}</p>
       <p class="mt-3 text-sm text-slate-600">Questions? <a v-if="b.support.email" :href="`mailto:${b.support.email}`" class="font-medium text-brand">{{ b.support.email }}</a>
         <span v-if="b.support.phone"> · {{ b.support.phone }}</span></p>

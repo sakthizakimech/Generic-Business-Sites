@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../../api'
-import { toast } from '../../store'
+import { store, toast } from '../../store'
 import { formatDate, money } from '../../utils'
 import Icon from '../../components/Icon.vue'
 import Modal from '../../components/Modal.vue'
@@ -17,6 +17,7 @@ async function load() {
   const t = d.value.tenant
   Object.assign(edit, { name: t.name, ownerEmail: t.ownerEmail, ownerPhone: t.ownerPhone, planId: t.planId, isSuspended: t.isSuspended,
     subscriptionEndsAt: t.subscriptionEndsAt.slice(0, 10) })
+  Object.assign(domainForm, { domain: t.customDomain || '', verified: t.customDomainVerified })
 }
 onMounted(async () => { plans.value = await api.get('/api/super/plans'); await load() })
 
@@ -36,12 +37,16 @@ async function resetPassword() {
   try { const r = await api.post(`/api/super/tenants/${route.params.id}/reset-password`, { password: newPassword.value }); resetting.value = false; toast('Password reset for ' + r.email) }
   catch (e) { error.value = e.message }
 }
-async function setDomainVerified(v) { await api.post(`/api/super/tenants/${route.params.id}/verify-domain?verified=${v}`); toast('Updated'); load() }
+const domainForm = reactive({ domain: '', verified: false })
+async function saveDomain() {
+  try { await api.put(`/api/super/tenants/${route.params.id}/domain`, domainForm); toast('Domain updated'); load() }
+  catch (e) { toast(e.message, 'error') }
+}
 </script>
 
 <template>
   <div v-if="d" class="mx-auto max-w-5xl space-y-6">
-    <RouterLink to="/super/tenants" class="text-sm text-slate-500 hover:text-brand">← All traders</RouterLink>
+    <RouterLink to="/super/tenants" class="text-sm text-slate-500 hover:text-brand">← All customers</RouterLink>
     <div class="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
       <div class="flex-1">
         <h2 class="text-xl font-bold text-slate-900">{{ d.tenant.name }}</h2>
@@ -65,16 +70,17 @@ async function setDomainVerified(v) { await api.post(`/api/super/tenants/${route
       <div class="flex justify-end sm:col-span-2"><button class="btn-primary">Save changes</button></div>
     </form>
 
-    <div class="card p-6">
-      <h3 class="font-semibold">Custom domain</h3>
-      <p v-if="!d.tenant.customDomain" class="mt-2 text-sm text-slate-500">No custom domain connected.</p>
-      <div v-else class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-        <span class="font-mono">{{ d.tenant.customDomain }}</span>
-        <span class="badge" :class="d.tenant.customDomainVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">{{ d.tenant.customDomainVerified ? 'Verified' : 'Not verified' }}</span>
-        <span class="text-slate-500">TXT token: <code>{{ d.tenant.domainVerifyToken }}</code></span>
-        <button class="btn-outline btn-sm" @click="setDomainVerified(!d.tenant.customDomainVerified)">{{ d.tenant.customDomainVerified ? 'Mark unverified' : 'Mark verified manually' }}</button>
+    <form class="card space-y-4 p-6" @submit.prevent="saveDomain">
+      <h3 class="font-semibold">Customer's own domain</h3>
+      <p class="text-sm text-slate-500">Free address: <span class="font-mono">{{ d.tenant.slug }}.{{ store.platform.domain }}</span>. To use the customer's domain, ask them (or do it for them) to add at their registrar:
+        <b>CNAME www → {{ d.cnameTarget }}</b> and <b>TXT _polytrade → {{ d.tenant.domainVerifyToken }}</b>.</p>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <input v-model="domainForm.domain" class="input sm:max-w-xs" placeholder="acmepolymers.com (empty = remove)" aria-label="Domain" />
+        <label class="flex items-center gap-2 text-sm"><input v-model="domainForm.verified" type="checkbox" class="rounded text-brand" />Active (DNS pointed)</label>
+        <span v-if="d.tenant.customDomain" class="badge" :class="d.tenant.customDomainVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">{{ d.tenant.customDomainVerified ? 'Live' : 'Waiting for DNS' }}</span>
+        <button class="btn-primary sm:ml-auto">Save domain</button>
       </div>
-    </div>
+    </form>
 
     <div class="card">
       <h3 class="border-b border-slate-100 p-5 font-semibold">Payments &amp; subscription history</h3>
@@ -102,7 +108,7 @@ async function setDomainVerified(v) { await api.post(`/api/super/tenants/${route
         <div class="flex justify-end gap-2"><button type="button" class="btn-outline" @click="paying = false">Cancel</button><button class="btn-primary">Save payment</button></div>
       </form>
     </Modal>
-    <Modal v-if="resetting" title="Reset trader's password" @close="resetting = false">
+    <Modal v-if="resetting" title="Reset customer's admin password" @close="resetting = false">
       <form class="space-y-4" @submit.prevent="resetPassword">
         <div><label class="label">New password (min 8)</label><input v-model="newPassword" class="input" required minlength="8" /></div>
         <p v-if="error" class="text-sm text-red-600">{{ error }}</p>

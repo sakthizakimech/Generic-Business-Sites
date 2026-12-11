@@ -21,7 +21,7 @@ async function save() {
 
 <template>
   <div class="max-w-5xl space-y-4">
-    <div class="flex items-center justify-between"><p class="text-sm text-slate-500">These plans appear on your pricing page and in each trader's billing page.</p>
+    <div class="flex items-center justify-between"><p class="text-sm text-slate-500">Yearly plans you offer. You choose one when adding a customer; customers also see them on their Subscription page.</p>
       <button class="btn-primary" @click="open(null)"><Icon name="plus" :size="18" />Add plan</button></div>
     <div class="grid gap-4 md:grid-cols-3">
       <div v-for="p in list" :key="p.id" class="card p-5" :class="p.isActive ? '' : 'opacity-60'">
@@ -30,7 +30,7 @@ async function save() {
         <ul class="mt-3 space-y-1 text-sm text-slate-600">
           <li>{{ p.maxProducts ? `Up to ${p.maxProducts} products` : 'Unlimited products' }}</li>
           <li>{{ p.allowCustomDomain ? 'Custom domain included' : 'Sub-domain only' }}</li>
-          <li>{{ p.tenants }} trader(s) on this plan</li>
+          <li>{{ p.tenants }} customer(s) on this plan</li>
           <li v-if="!p.isActive" class="font-semibold text-red-600">Hidden from sale</li>
         </ul>
       </div>
