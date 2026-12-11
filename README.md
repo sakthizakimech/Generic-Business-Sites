@@ -1,105 +1,105 @@
-# PolyTrade Cloud: websites for plastic raw material traders (SaaS)
+# PolyTrade Cloud
 
-One app (ASP.NET Core 8 + Vue 3 + SQLite) that hosts **many customers' websites**. You onboard each customer yourself, sell them a **yearly subscription**, and each customer can use **their own domain**.
+Websites for plastic raw-material traders (virgin and recycled polymers), sold on yearly subscription.
+**Everything is one Node.js app:** the website, the admin panels, the API and the SQLite database.
 
-| Role | Where | What they do |
+| Who | Where | What they do |
 |---|---|---|
-| **Super user (you)** | `yourplatform.com` (opens `/super`) | **Add customers** (business details, admin login, sub-domain / own domain, plan, years paid), record renewals, suspend, reset passwords, edit plans, see revenue |
-| **Admin (customer who bought the website)** | `acme.yourplatform.com/admin` or `www.acmepolymers.com/admin` | Products (virgin / recycled), categories, enquiries, their own buyers list, website settings, domain, subscription status |
-| **User (public visitor)** | `acme.yourplatform.com` or `www.acmepolymers.com` | Home, products with filters, product detail + specs, about, contact, WhatsApp, enquiry forms |
+| **Super user** (you) | `yourplatform.com/super` | Onboard customers, record payments, set plans, suspend or renew sites, connect domains |
+| **Admin** (the customer who bought a website) | `yourplatform.com/kaveri/admin` | Products, photos, categories, enquiries, customer list, website settings, visitor stats, own domain |
+| **User** (public visitor) | `yourplatform.com/kaveri` or `www.kaveriplastics.com` | Browse products, send enquiries, contact page |
 
-There is **no public sign-up**: the platform domain only shows the super user login.
+There is no public sign-up. Only the super user creates customer websites.
 
-## Run it on your computer
+## Requirements
 
-Needs **.NET 8 SDK** and **Node.js 18+**.
+- **Node.js 22.13 or newer** (24 recommended). The database uses Node's built-in SQLite, so nothing has to be compiled.
+- Nothing else: no separate database server.
+
+## Run on your computer
 
 ```bash
-cd PolyTrade
-dotnet run
+npm install
+npm run build                      # builds the website into dist/
+cp .env.example .env               # optional for local testing
+SEED_DEMO=true npm start           # http://localhost:3000
 ```
 
-The first run installs the front-end packages and builds the Vue app automatically. Then open:
+- Super user: http://localhost:3000/super. On first start the login is printed in the console, or set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`.
+- Demo customer website: http://localhost:3000/demo. Its admin is http://localhost:3000/demo/admin (`demo@example.com` / `demo12345`).
 
-| URL | What |
-|---|---|
-| http://localhost:5000 | Super user login: `owner@example.com` / `ChangeMe@123` |
-| http://localhost:5000/?site=demo | Demo trader website (Sri Polymers & Co.) |
-| http://localhost:5000/admin?site=demo | Demo trader admin: `demo@example.com` / `demo12345` |
-| http://demo.localtest.me:5000 | Same demo site on a real sub-domain (`*.localtest.me` always points to your computer) |
+For development with live reload, run `npm run dev` (server) and `npm run dev:client` (Vite at :5173).
 
-`?site=xyz` previews any trader on localhost. `?site=-` goes back to the platform.
+## Web addresses
 
-**Front-end hot reload (optional):** run `dotnet run` in one terminal and `cd ClientApp && npm run dev` in another, then open http://demo.localtest.me:5173.
+`URL_MODE=path` (the default) works on any hosting:
 
-## How it works
+- `yourplatform.com/kaveri`: Kaveri's website
+- `yourplatform.com/kaveri/admin`: Kaveri's admin
+- `yourplatform.com/super`: you
 
-- **One database, isolated data.** Every product, enquiry, customer and visit row has a `TenantId`. EF Core global filters make sure a trader only ever sees their own rows, and cross-tenant writes are blocked in `SaveChanges`.
-- **Which site to show** is decided from the domain (`Tenancy/TenantMiddleware.cs`): platform domain → your SaaS; `slug.platform` → that trader; any other verified domain → the trader who owns it.
-- **Logins are tied to a site.** A trader's token is refused on another trader's site, and the super admin only works on the platform domain.
-- **Subscriptions.** Each trader has a plan and a "paid until" date. After expiry plus a grace period (default 7 days) the public site shows "temporarily unavailable". The trader can still log in and renew. Renewing early stacks a year on top of the remaining time.
-- **Payments.**
-  - *Manual (works now):* the trader pays by UPI or bank transfer, then you open **Super → Traders → Record payment**. The subscription is extended and recorded.
-  - *Online (Razorpay):* add `Razorpay:KeyId` / `KeySecret`. The trader's **Subscription** page then shows Pay buttons. The order is created on the server and the payment signature is verified before the plan is extended.
-- **Custom domains** (Business and Enterprise plans). You can set the domain when adding the customer (or later on the customer page), or the customer enters `acmepolymers.com` and gets 3 DNS records: a TXT record proving ownership, a CNAME for `www`, and an A record or forward for the bare domain. **Check DNS & connect** verifies the TXT record. Caddy then issues a free HTTPS certificate automatically (`deploy/Caddyfile`, using the `/api/platform/tls-check` endpoint).
-- **Plan limits:** max products and whether a custom domain is allowed are both editable in **Super → Plans**.
-- **Visitor statistics:** page views per day, unique visitors and device type (IP addresses are hashed daily, no personal data). A public counter is shown in each site's footer.
-- **SEO:** the server injects the right `<title>`, description and OpenGraph tags per trader and per product. `robots.txt` and `sitemap.xml` are generated for each site.
-- **Security:** BCrypt passwords, JWT, rate limits on login and forms, a honeypot against spam bots, image type and size checks on upload, and CSV export protected against formula injection.
+`URL_MODE=subdomain` gives `kaveri.yourplatform.com` instead. It needs a wildcard DNS record (`*.yourplatform.com`) and wildcard SSL, which simple hosting usually doesn't offer.
 
-## Selling it: daily workflow
+**Customer's own domain** (Business and Enterprise plans): when a customer points `kaveriplastics.com` at your server and it is verified, their site opens at `www.kaveriplastics.com` with no `/kaveri` in the address.
 
-1. A customer pays you (UPI / bank / cash).
-2. **Super → Customers → Add customer**: enter business details, the admin's email and password, the sub-domain (and their own domain if they have one), plan, years paid, amount and payment reference. Or tick "Free trial first".
-3. The website is live immediately. The success screen shows the login details with **Send on WhatsApp / Email / Copy** buttons.
-4. The customer logs in at `their-site/admin`, adds products, logo, contact details.
-5. **Super → Overview** lists renewals due in the next 30 days. When they renew, open the customer → **Record payment**; one year is added.
-6. Change prices, features and limits in **Super → Plans** at any time.
+## Deploy on Hostinger (Node.js web app)
 
-## Deploy to production (Linux VPS, about ₹500–1000/month)
+Use a Hostinger plan that includes **Node.js Web Apps** (Business web hosting or Cloud plans). Plain "Single/Premium" shared hosting cannot run Node.
 
-1. **Buy your platform domain** (e.g. `yourplatform.com`). In its DNS add:
-   - `A  yourplatform.com → <server IP>`
-   - `A  *.yourplatform.com → <server IP>` (wildcard, so every trader sub-domain works)
-   - `A  sites.yourplatform.com → <server IP>` (the CNAME target traders point to)
-2. **Publish** on your PC:
-   `cd PolyTrade && dotnet publish -c Release -r linux-x64 --self-contained -o ../out`
-3. **Copy** `out/` to `/opt/polytrade/app` on the server and create a `polytrade` user.
-4. **Secrets:** copy `deploy/polytrade.env.example` to `/opt/polytrade/polytrade.env`, fill it in and `chmod 600` it. Use a new random `Jwt__Key` and a strong owner password.
-5. **Service:** copy `deploy/polytrade.service` to `/etc/systemd/system/`, then run `systemctl enable --now polytrade`.
-6. **HTTPS:** install Caddy, copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile` (set your email), then run `systemctl reload caddy`.
-7. **Backups:** everything lives in `/opt/polytrade/data` (the `polytrade.db` file and the `uploads/` folder). Back that folder up daily.
+1. **Upload the code.** In hPanel go to **Websites → Add website → Node.js Apps**. Either connect your GitHub repository or upload this project as a zip (without `node_modules`, `dist` and `data`).
+2. **Build settings:**
+   - Node version: **22.x or 24.x**
+   - Install/build command: `npm install && npm run build`
+   - Start command: `npm start` (or entry file `server/index.js`)
+3. **Environment variables.** Add these in the app's settings (see `.env.example` for all of them):
+   - `NODE_ENV=production`
+   - `PUBLIC_URL=https://yourplatform.com`
+   - `JWT_SECRET=` a long random text (at least 32 characters)
+   - `SUPER_ADMIN_EMAIL=` and `SUPER_ADMIN_PASSWORD=` your login
+   - `DATA_DIR=` **a folder outside the app folder**, for example `/home/u123456789/polytrade-data`. The database and uploaded photos live here. If it is inside the app folder, a redeploy can delete it. Ask Hostinger support which persistent path to use if you are unsure.
+   - Optional: `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER`, `SMTP_PASSWORD` (a Hostinger email account) so customers get enquiry emails.
+4. **Deploy**, then open `https://yourplatform.com/super` and log in.
+5. **Add customers:** Customers → Add customer. Enter the company, the admin's email and password, the web address (`kaveri`), the plan and the payment. Send them the login details shown on screen.
 
-Windows server / IIS also works: publish with `-r win-x64`, host it in IIS, and put the settings in `appsettings.Production.json`. You'll need a wildcard certificate for `*.yourplatform.com` and one per custom domain (for example with win-acme). Caddy on Linux is simpler.
+### Customer's own domain on Hostinger
 
-## Settings (`appsettings.json`, or environment variables like `Platform__Domain`)
+1. The customer buys `kaveriplastics.com` anywhere.
+2. In your hPanel, add it to your Node.js app as an **additional/parked domain (alias)** so Hostinger serves it with SSL. The DNS records to give the customer are shown in hPanel; usually they point the domain's nameservers or A record to Hostinger.
+3. In the super panel, open the customer → Custom domain → enter `kaveriplastics.com` and tick **verified**. Or the customer can do it from their admin's Custom domain page using the TXT-record check.
 
-| Setting | Meaning |
-|---|---|
-| `Platform:Name` | Your SaaS brand name |
-| `Platform:Domain` | Your main domain; traders get `slug.<Domain>` |
-| `Platform:CnameTarget` / `ServerIp` | Shown to traders when they connect a domain |
-| `Platform:PublicScheme` / `PublicPortSuffix` | `https` and empty in production |
-| `Platform:TrialDays` / `GraceDays` | Trial length when you tick "Free trial first" / days a site stays up after expiry |
-| `Platform:ManualPaymentInstructions` | Your UPI or bank details, shown on the trader billing page |
-| `Seed:SuperAdminEmail` / `Password` | Your owner login, created on first start only |
-| `Seed:DemoTenant` | Creates the `demo` website (handy for showing to customers) |
-| `Smtp:*` | Email for enquiry alerts to customers (Gmail app password, Zoho, etc.) |
-| `Razorpay:KeyId` / `KeySecret` | Turns on online payments |
-| `DataDir` | Where the database and uploaded images are stored |
+### Updating
+
+Push or upload the new code and redeploy. Your data is safe as long as `DATA_DIR` is outside the app folder. Database changes are applied automatically on start.
+
+## Other hosting
+
+Any host that runs Node 22.13+ works the same way: install, build, start, set the env vars, keep `DATA_DIR` on persistent storage. On a VPS, run it with systemd or pm2 behind Caddy or Nginx.
+
+## Backups
+
+Everything is in `DATA_DIR`:
+
+- `polytrade.db`: all data
+- `uploads/`: photos and logos
+
+Copy that folder regularly. If you copy while the app is running, also copy `polytrade.db-wal` if it exists.
+
+## Subscriptions and payments
+
+- Each customer has a paid-until date. After it passes there are `GRACE_DAYS` (default 7) before the public site shows "temporarily unavailable". The admin can still log in to renew.
+- Record UPI, bank or cash payments in the super panel (customer → Record payment). Renewing early adds the time on top of what is left.
+- Online renewal by customers: set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Without them, customers see your `MANUAL_PAYMENT_INSTRUCTIONS`.
+- Plans (Starter / Business / Enterprise) and prices can be changed in the super panel → Plans & pricing.
 
 ## Project layout
 
 ```
-PolyTrade/                 ← the single app
-  Program.cs               start-up, security, SEO meta, sitemap
-  Models/Entities.cs       database tables
-  Data/                    DbContext (tenant filters), seed data, migrations
-  Tenancy/                 domain → trader resolution, login policies
-  Services/                JWT, email, Razorpay, DNS check, images, subscriptions
-  Controllers/             Site (public), Auth, Platform (TLS check), Admin*, SuperAdmin (onboarding)
-  ClientApp/               Vue 3 + Vite + Tailwind source (built into wwwroot automatically)
-deploy/                    Caddyfile, systemd service, env example
+server/             Node.js (Express) app
+  index.js          entry point: static files, API, SEO tags, SPA fallback
+  tenancy.js        works out which customer a request is for
+  db.js             SQLite (node:sqlite) and migrations
+  routes/           site (public), auth, admin (customer), super (you)
+client/             Vue 3 + Tailwind source
+dist/               built website (made by `npm run build`)
+data/               database and uploads (default DATA_DIR)
 ```
-
-Database changes: edit `Models/Entities.cs`, run `dotnet ef migrations add <Name> -o Data/Migrations`, and the app applies migrations at start-up.
