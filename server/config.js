@@ -8,7 +8,8 @@ const num = (k, d) => (process.env[k] ? Number(process.env[k]) : d)
 const bool = (k, d) => (process.env[k] ? /^(1|true|yes)$/i.test(process.env[k]) : d)
 
 // PUBLIC_URL is the address of your platform, e.g. https://yourplatform.com
-const publicUrl = new URL(env('PUBLIC_URL', 'http://localhost:3000'))
+// On Render, RENDER_EXTERNAL_URL (e.g. https://bizsites.onrender.com) is used when PUBLIC_URL is not set.
+const publicUrl = new URL(env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', 'http://localhost:3000')))
 const domain = publicUrl.hostname.replace(/^www\./, '').toLowerCase()
 
 export const config = {

@@ -115,6 +115,15 @@ Use a Hostinger plan that includes **Node.js Web Apps** (Business web hosting or
 
 Push or upload the new code and redeploy. Your data is safe as long as `DATA_DIR` is outside the app folder. Database changes are applied automatically on start.
 
+## Quick test link on Render (free)
+
+1. Sign in at [render.com](https://render.com) with GitHub.
+2. **New → Blueprint**, pick this repository. Render reads `render.yaml`.
+3. Enter your `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` when asked, then **Apply**.
+4. After the build (about 3 minutes) open `https://<your-app>.onrender.com/super`. The sample sites are at `/demo-salon`, `/demo-boutique` and so on.
+
+On the free plan the data resets when the app restarts, and the first visit after 15 idle minutes takes about 30 seconds. Use it for testing and demos only.
+
 ## Other hosting
 
 Any host that runs Node 22.13+ works the same way: install, build, start, set the env vars, keep `DATA_DIR` on persistent storage. On a VPS, run it with systemd or pm2 behind Caddy or Nginx.

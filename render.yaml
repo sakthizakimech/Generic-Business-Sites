@@ -1,0 +1,23 @@
+# One-click test deployment on Render (render.com → New → Blueprint → pick this repository).
+# Free plan: the database is reset whenever the app restarts, so use it for testing only.
+services:
+  - type: web
+    name: bizsites
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /robots.txt
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_DEMO
+        value: "true"
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
