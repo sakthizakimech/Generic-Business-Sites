@@ -5,22 +5,24 @@ import { store } from '../../store'
 import { api } from '../../api'
 import { whatsappLink, lines } from '../../utils'
 import Icon from '../../components/Icon.vue'
+import { biz } from '../../biz'
 
 const route = useRoute()
 const p = computed(() => store.site?.profile || {})
 const open = ref(false)
 const year = new Date().getFullYear()
-const nav = [
+const nav = computed(() => [
   { to: '/', label: 'Home' },
-  { to: '/products', label: 'Products' },
-  { to: '/products?type=Virgin', label: 'Virgin' },
-  { to: '/products?type=Recycled', label: 'Recycled' },
+  { to: '/products', label: biz.value.items || 'Products' },
+  ...(biz.value.variants?.options || []).map(o => ({ to: '/products?type=' + encodeURIComponent(o.value), label: o.value })),
   { to: '/about', label: 'About Us' },
   { to: '/contact', label: 'Contact' },
-]
+])
+const cta = computed(() => p.value.ctaLabel || biz.value.cta || 'Contact us')
+const theme = computed(() => store.site?.appearance?.theme || 'classic')
 const isActive = (item) => {
   const [path, q] = item.to.split('?')
-  if (q) return route.path === path && route.fullPath.includes(q)
+  if (q) return route.path === path && route.query.type === decodeURIComponent(q.split('=')[1])
   if (path === '/products') return route.path.startsWith('/products') && !route.query.type
   return route.path === path
 }
@@ -36,7 +38,7 @@ watch(() => route.fullPath, (full) => {
 
 <template>
   <!-- Site switched off (subscription expired or suspended) -->
-  <div v-if="!store.site.active" class="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-center">
+  <div v-if="!store.site.active" class="site-theme flex min-h-screen items-center justify-center bg-slate-50 p-6 text-center">
     <div class="max-w-md">
       <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-200 text-slate-500"><Icon name="clock" :size="28" /></div>
       <h1 class="mt-4 text-2xl font-bold text-slate-900">{{ p.companyName }}</h1>
@@ -46,7 +48,7 @@ watch(() => route.fullPath, (full) => {
     </div>
   </div>
 
-  <div v-else class="flex min-h-screen flex-col">
+  <div v-else class="site-theme flex min-h-screen flex-col" :data-theme="theme">
     <!-- Top contact strip -->
     <div class="hidden bg-slate-900 text-xs text-slate-300 md:block">
       <div class="container-site flex h-9 items-center justify-between">
@@ -54,7 +56,7 @@ watch(() => route.fullPath, (full) => {
         <div class="flex items-center gap-5">
           <a v-if="p.phone" :href="`tel:${p.phone}`" class="flex items-center gap-1.5 hover:text-white"><Icon name="phone" :size="14" />{{ p.phone }}</a>
           <a v-if="p.email" :href="`mailto:${p.email}`" class="flex items-center gap-1.5 hover:text-white"><Icon name="mail" :size="14" />{{ p.email }}</a>
-          <span v-if="p.gstNo">GSTIN: {{ p.gstNo }}</span>
+          <span v-if="p.gstNo && biz.b2b">GSTIN: {{ p.gstNo }}</span>
         </div>
       </div>
     </div>
@@ -66,7 +68,7 @@ watch(() => route.fullPath, (full) => {
           <div v-else class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand text-lg font-black text-white">{{ (p.companyName || '?')[0] }}</div>
           <div class="min-w-0">
             <div class="truncate text-base font-bold leading-tight text-slate-900 md:text-lg">{{ p.companyName }}</div>
-            <div class="hidden truncate text-xs text-slate-500 sm:block">Virgin &amp; Recycled Polymers</div>
+            <div class="hidden truncate text-xs text-slate-500 sm:block">{{ p.tagline }}</div>
           </div>
         </RouterLink>
 
@@ -77,7 +79,7 @@ watch(() => route.fullPath, (full) => {
         </nav>
 
         <div class="flex items-center gap-2">
-          <RouterLink to="/contact" class="btn-primary hidden sm:inline-flex">Get a Quote</RouterLink>
+          <RouterLink to="/contact" class="btn-primary hidden sm:inline-flex">{{ cta }}</RouterLink>
           <button class="btn-ghost p-2 lg:hidden" :aria-expanded="open" aria-label="Menu" @click="open = !open">
             <Icon :name="open ? 'x' : 'menu'" :size="24" />
           </button>
@@ -90,7 +92,7 @@ watch(() => route.fullPath, (full) => {
             :class="isActive(item) ? 'text-brand' : 'text-slate-700'">{{ item.label }}</RouterLink>
           <div class="flex gap-2 py-3">
             <a v-if="p.phone" :href="`tel:${p.phone}`" class="btn-outline flex-1"><Icon name="phone" :size="16" />Call</a>
-            <RouterLink to="/contact" class="btn-primary flex-1">Get a Quote</RouterLink>
+            <RouterLink to="/contact" class="btn-primary flex-1">{{ cta }}</RouterLink>
           </div>
         </div>
       </nav>
@@ -115,8 +117,14 @@ watch(() => route.fullPath, (full) => {
             <li v-for="item in nav" :key="item.to"><RouterLink :to="item.to" class="hover:text-white">{{ item.label }}</RouterLink></li>
           </ul>
         </div>
-        <div>
-          <h3 class="text-sm font-semibold uppercase tracking-wider text-white">Industries</h3>
+        <div v-if="lines(p.openingHours).length">
+          <h3 class="text-sm font-semibold uppercase tracking-wider text-white">Opening hours</h3>
+          <ul class="mt-4 space-y-2 text-sm text-slate-400">
+            <li v-for="h in lines(p.openingHours)" :key="h">{{ h }}</li>
+          </ul>
+        </div>
+        <div v-else>
+          <h3 class="text-sm font-semibold uppercase tracking-wider text-white">{{ p.highlightsTitle || biz.highlightsTitle }}</h3>
           <ul class="mt-4 space-y-2 text-sm text-slate-400">
             <li v-for="i in lines(p.industries).slice(0, 6)" :key="i">{{ i }}</li>
           </ul>
@@ -140,7 +148,7 @@ watch(() => route.fullPath, (full) => {
     </footer>
 
     <!-- Floating WhatsApp button -->
-    <a v-if="p.whatsApp" :href="whatsappLink(p.whatsApp, `Hello ${p.companyName}, I have an enquiry.`)" target="_blank" rel="noopener"
+    <a v-if="p.whatsApp" :href="whatsappLink(p.whatsApp, `Hello ${p.companyName}, I have a question.`)" target="_blank" rel="noopener"
       class="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105"
       aria-label="Chat on WhatsApp"><Icon name="whatsapp" :size="30" /></a>
   </div>

@@ -3,8 +3,9 @@ import multer from 'multer'
 import { config } from '../config.js'
 import { all, get, insert, run, tx, update } from '../db.js'
 import { requireAdmin } from '../auth.js'
-import { bad, bools, clean, isEmail, normalizeDomain, notFound, nowIso, randomToken, slugify } from '../util.js'
+import { bad, bools, clean, isEmail, normalizeDomain, notFound, nowIso, randomToken, slugify, specsOf } from '../util.js'
 import { defaultUrl, invalidateTenant, isActive, loadTenant, siteUrl } from '../tenancy.js'
+import { FONTS, THEMES, appearance, businessType, fontsUrl, isFont, isTheme } from '../businessTypes.js'
 import { TXT_PREFIX, deleteImage, extendSubscription, getPlan, razorpay, saveImage, verifyDomainTxt } from '../services.js'
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 10 } })
@@ -52,34 +53,39 @@ const PRODUCT_BOOLS = ['isFeatured', 'isActive']
 r.get('/products', (req, res) => {
   const where = ['p.tenantId = ?'], params = [tid(req)]
   const { search, type, categoryId } = req.query
-  if (type === 'Virgin' || type === 'Recycled') { where.push('p.type = ?'); params.push(type) }
+  if (type) { where.push('p.type = ?'); params.push(String(type)) }
   if (categoryId) { where.push('p.categoryId = ?'); params.push(Number(categoryId)) }
-  if (search) { const s = '%' + String(search).toLowerCase() + '%'; where.push(`(LOWER(p.name) LIKE ? OR LOWER(IFNULL(p.grade,'')) LIKE ?)`); params.push(s, s) }
-  const items = all(`SELECT p.id, p.name, p.slug, p.type, p.form, p.grade, p.isActive, p.isFeatured, p.viewCount, p.updatedAt, c.name AS category,
+  if (search) { const s = '%' + String(search).toLowerCase() + '%'; where.push(`(LOWER(p.name) LIKE ? OR LOWER(IFNULL(p.specs,'')) LIKE ?)`); params.push(s, s) }
+  const items = all(`SELECT p.id, p.name, p.slug, p.type, p.specs, p.isActive, p.isFeatured, p.viewCount, p.updatedAt, c.name AS category,
       (SELECT filePath FROM productImages i WHERE i.productId = p.id ORDER BY i.sortOrder LIMIT 1) AS image
     FROM products p LEFT JOIN categories c ON c.id = p.categoryId WHERE ${where.join(' AND ')} ORDER BY p.updatedAt DESC`, ...params)
-    .map(x => bools(x, ...PRODUCT_BOOLS))
+    .map(x => ({ ...bools(x, ...PRODUCT_BOOLS), specs: specsOf(x.specs).slice(0, 2) }))
   res.json({ items, limit: req.site.tenant.maxProducts, used: get('SELECT COUNT(*) AS n FROM products WHERE tenantId = ?', tid(req)).n })
 })
 
 r.get('/products/:id', (req, res) => {
   const p = get('SELECT * FROM products WHERE id = ? AND tenantId = ?', Number(req.params.id), tid(req))
   if (!p) throw notFound()
-  res.json({ ...bools(p, ...PRODUCT_BOOLS), images: all('SELECT id, filePath, sortOrder FROM productImages WHERE productId = ? ORDER BY sortOrder', p.id) })
+  res.json({ ...bools(p, ...PRODUCT_BOOLS), specs: specsOf(p.specs), images: all('SELECT id, filePath, sortOrder FROM productImages WHERE productId = ? ORDER BY sortOrder', p.id) })
 })
 
 function productFields(req, existing) {
   const b = req.body || {}
   const name = clean(b.name, 150)
-  if (!name) throw bad('Product name is required.')
-  if (b.type !== 'Virgin' && b.type !== 'Recycled') throw bad('Type must be Virgin or Recycled.')
+  const bt = businessType(req.site.tenant.businessType)
+  if (!name) throw bad('Name is required.')
+  let type = clean(b.type, 50) || ''
+  if (bt.variants) {
+    if (!bt.variants.options.some(o => o.value === type)) throw bad(`Please choose the ${bt.variants.label.toLowerCase()}.`)
+  } else type = ''
+  const specs = (Array.isArray(b.specs) ? b.specs : []).slice(0, 30)
+    .map(x => ({ label: clean(x?.label, 60), value: clean(x?.value, 300) })).filter(x => x.label && x.value)
   const categoryId = b.categoryId ? Number(b.categoryId) : null
   if (categoryId && !get('SELECT 1 FROM categories WHERE id = ? AND tenantId = ?', categoryId, tid(req))) throw bad('Unknown category.')
   return {
-    name, type: b.type, categoryId,
+    name, type, categoryId, specs: JSON.stringify(specs),
     slug: !existing || existing.name !== name ? uniqueSlug('products', tid(req), slugify(name) || 'product', existing?.id || 0) : existing.slug,
-    form: clean(b.form, 50), grade: clean(b.grade, 100), mfi: clean(b.mfi, 60), density: clean(b.density, 60), color: clean(b.color, 60),
-    applications: clean(b.applications, 1000), packaging: clean(b.packaging, 200), minOrderQty: clean(b.minOrderQty, 100), price: clean(b.price, 100),
+    applications: clean(b.applications, 1000), price: clean(b.price, 100),
     shortDescription: clean(b.shortDescription, 300), description: clean(b.description, 8000),
     isFeatured: !!b.isFeatured, isActive: b.isActive !== false, updatedAt: nowIso(),
   }
@@ -88,15 +94,17 @@ function productFields(req, existing) {
 r.post('/products', (req, res) => {
   const max = req.site.tenant.maxProducts
   if (max > 0 && get('SELECT COUNT(*) AS n FROM products WHERE tenantId = ?', tid(req)).n >= max)
-    throw bad(`Your plan allows ${max} products. Please contact us to upgrade.`)
+    throw bad(`Your plan allows ${max} items. Please contact us to upgrade.`)
   const id = insert('products', { tenantId: tid(req), ...productFields(req, null), viewCount: 0, createdAt: nowIso() })
-  res.json(bools(get('SELECT * FROM products WHERE id = ?', id), ...PRODUCT_BOOLS))
+  const p = get('SELECT * FROM products WHERE id = ?', id)
+  res.json({ ...bools(p, ...PRODUCT_BOOLS), specs: specsOf(p.specs) })
 })
 r.put('/products/:id', (req, res) => {
   const p = get('SELECT * FROM products WHERE id = ? AND tenantId = ?', Number(req.params.id), tid(req))
   if (!p) throw notFound()
   update('products', productFields(req, p), 'id = ? AND tenantId = ?', p.id, tid(req))
-  res.json(bools(get('SELECT * FROM products WHERE id = ?', p.id), ...PRODUCT_BOOLS))
+  const saved = get('SELECT * FROM products WHERE id = ?', p.id)
+  res.json({ ...bools(saved, ...PRODUCT_BOOLS), specs: specsOf(saved.specs) })
 })
 r.delete('/products/:id', (req, res) => {
   const id = Number(req.params.id)
@@ -249,8 +257,7 @@ r.get('/dashboard', (req, res) => {
     products: {
       total: count('SELECT COUNT(*) AS n FROM products WHERE tenantId = ?', id),
       active: count('SELECT COUNT(*) AS n FROM products WHERE tenantId = ? AND isActive = 1', id),
-      virgin: count(`SELECT COUNT(*) AS n FROM products WHERE tenantId = ? AND type = 'Virgin'`, id),
-      recycled: count(`SELECT COUNT(*) AS n FROM products WHERE tenantId = ? AND type = 'Recycled'`, id),
+      byType: all(`SELECT type, COUNT(*) AS count FROM products WHERE tenantId = ? AND type <> '' GROUP BY type ORDER BY type`, id),
       top: all('SELECT id, name, slug, viewCount AS views FROM products WHERE tenantId = ? ORDER BY viewCount DESC LIMIT 5', id),
     },
     enquiries: {
@@ -269,6 +276,8 @@ r.get('/dashboard', (req, res) => {
 
 // ================================================================ Website settings
 r.get('/profile', (req, res) => res.json(get('SELECT * FROM siteProfiles WHERE tenantId = ?', tid(req))))
+/** Themes and fonts the customer can pick from, plus a stylesheet that loads every font for the preview. */
+r.get('/appearance-options', (req, res) => res.json({ themes: THEMES, fonts: FONTS, previewFontsUrl: fontsUrl(FONTS.map(f => f.name)) }))
 r.put('/profile', (req, res) => {
   const b = req.body || {}
   const companyName = clean(b.companyName, 150)
@@ -282,12 +291,16 @@ r.put('/profile', (req, res) => {
     aboutText: clean(b.aboutText, 8000), mission: clean(b.mission, 2000), primaryColor: b.primaryColor,
     phone: clean(b.phone, 40), whatsApp: clean(b.whatsApp, 40), email: clean(b.email, 200), address: clean(b.address, 500), gstNo: clean(b.gstNo, 30),
     mapEmbedUrl: map && map.startsWith('https://www.google.com/maps/embed') ? map : null,
-    yearsInBusiness: int(b.yearsInBusiness), clientsServed: int(b.clientsServed), tonnesPerMonth: int(b.tonnesPerMonth),
+    yearsInBusiness: int(b.yearsInBusiness), clientsServed: int(b.clientsServed),
+    statValue: clean(b.statValue, 30), statLabel: clean(b.statLabel, 60), highlightsTitle: clean(b.highlightsTitle, 100),
+    ctaLabel: clean(b.ctaLabel, 40), openingHours: clean(b.openingHours, 1000),
+    theme: isTheme(b.theme) ? b.theme : null, fontHeading: isFont(b.fontHeading) ? b.fontHeading : null, fontBody: isFont(b.fontBody) ? b.fontBody : null,
     certifications: clean(b.certifications, 2000), industries: clean(b.industries, 2000),
     facebookUrl: url(b.facebookUrl), linkedInUrl: url(b.linkedInUrl), instagramUrl: url(b.instagramUrl),
     notifyEmail: clean(b.notifyEmail, 200), metaDescription: clean(b.metaDescription, 300),
   }, 'tenantId = ?', tid(req))
-  res.json(get('SELECT * FROM siteProfiles WHERE tenantId = ?', tid(req)))
+  const saved = get('SELECT * FROM siteProfiles WHERE tenantId = ?', tid(req))
+  res.json({ ...saved, appearance: appearance(saved, req.site.tenant.businessType) })
 })
 r.post('/profile/logo', upload.single('file'), (req, res) => {
   if (!req.file) throw bad('Choose an image.')
@@ -322,7 +335,7 @@ r.put('/domain', (req, res) => {
   const t = req.site.tenant
   if (!t.allowCustomDomain) throw bad('Your plan does not include your own domain. Please contact us to upgrade.')
   const d = normalizeDomain(req.body?.domain)
-  if (!d) throw bad('Enter a domain like acmepolymers.com')
+  if (!d) throw bad('Enter a domain like yourbusiness.com')
   if (d === config.domain || d.endsWith('.' + config.domain)) throw bad('That domain belongs to the platform.')
   if (get('SELECT 1 FROM tenants WHERE customDomain = ? AND id <> ?', d, t.id)) throw bad('That domain is already connected to another website.')
   invalidateTenant(t)

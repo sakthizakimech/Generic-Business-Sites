@@ -8,18 +8,18 @@ import Icon from '../../components/Icon.vue'
 import Modal from '../../components/Modal.vue'
 
 const route = useRoute()
-const d = ref(null), plans = ref([]), edit = reactive({}), paying = ref(false), resetting = ref(false), error = ref('')
+const d = ref(null), plans = ref([]), types = ref([]), edit = reactive({}), paying = ref(false), resetting = ref(false), error = ref('')
 const pay = reactive({ planId: null, years: 1, amount: 0, reference: '', notes: '' })
 const newPassword = ref('')
 
 async function load() {
   d.value = await api.get('/api/super/tenants/' + route.params.id)
   const t = d.value.tenant
-  Object.assign(edit, { name: t.name, ownerEmail: t.ownerEmail, ownerPhone: t.ownerPhone, planId: t.planId, isSuspended: t.isSuspended,
+  Object.assign(edit, { name: t.name, businessType: t.businessType, ownerEmail: t.ownerEmail, ownerPhone: t.ownerPhone, planId: t.planId, isSuspended: t.isSuspended,
     subscriptionEndsAt: t.subscriptionEndsAt.slice(0, 10) })
   Object.assign(domainForm, { domain: t.customDomain || '', verified: t.customDomainVerified })
 }
-onMounted(async () => { plans.value = await api.get('/api/super/plans'); await load() })
+onMounted(async () => { [plans.value, types.value] = await Promise.all([api.get('/api/super/plans'), api.get('/api/super/business-types')]); await load() })
 
 async function save() {
   try { await api.put('/api/super/tenants/' + route.params.id, { ...edit, subscriptionEndsAt: edit.subscriptionEndsAt + 'T23:59:59Z' }); toast('Saved'); load() }
@@ -62,6 +62,8 @@ async function saveDomain() {
     <form class="card grid gap-4 p-6 sm:grid-cols-2" @submit.prevent="save">
       <h3 class="font-semibold sm:col-span-2">Account &amp; subscription</h3>
       <div><label class="label">Company name</label><input v-model="edit.name" class="input" /></div>
+      <div><label class="label">Type of business</label><select v-model="edit.businessType" class="input"><option v-for="bt in types" :key="bt.key" :value="bt.key">{{ bt.name }}</option></select>
+        <p class="mt-1 text-xs text-slate-500">Changes the labels and detail fields. The customer's own text is kept.</p></div>
       <div><label class="label">Plan</label><select v-model="edit.planId" class="input"><option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name }}</option></select></div>
       <div><label class="label">Owner email</label><input v-model="edit.ownerEmail" class="input" type="email" /></div>
       <div><label class="label">Owner phone</label><input v-model="edit.ownerPhone" class="input" /></div>
@@ -75,7 +77,7 @@ async function saveDomain() {
       <p class="text-sm text-slate-500">Free address: <span class="font-mono">{{ d.defaultUrl }}</span>. To use the customer's domain, ask them (or do it for them) to add at their registrar:
         <b>CNAME www → {{ d.cnameTarget }}</b> and <b>TXT _polytrade → {{ d.tenant.domainVerifyToken }}</b>.</p>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input v-model="domainForm.domain" class="input sm:max-w-xs" placeholder="acmepolymers.com (empty = remove)" aria-label="Domain" />
+        <input v-model="domainForm.domain" class="input sm:max-w-xs" placeholder="yourbusiness.com (empty = remove)" aria-label="Domain" />
         <label class="flex items-center gap-2 text-sm"><input v-model="domainForm.verified" type="checkbox" class="rounded text-brand" />Active (DNS pointed)</label>
         <span v-if="d.tenant.customDomain" class="badge" :class="d.tenant.customDomainVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">{{ d.tenant.customDomainVerified ? 'Live' : 'Waiting for DNS' }}</span>
         <button class="btn-primary sm:ml-auto">Save domain</button>

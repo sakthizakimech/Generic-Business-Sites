@@ -2,9 +2,10 @@ import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { config } from '../config.js'
 import { all, get, insert, run } from '../db.js'
-import { bools, clean, deviceFromUA, hashIp, isEmail, nowIso } from '../util.js'
+import { bools, clean, deviceFromUA, hashIp, isEmail, nowIso, specsOf } from '../util.js'
 import { isActive, siteUrl } from '../tenancy.js'
 import { sendMail } from '../services.js'
+import { appearance, businessType } from '../businessTypes.js'
 
 export const formsLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
   message: { error: 'Too many attempts. Please wait a few minutes.' } })
@@ -28,7 +29,8 @@ r.get('/context', (req, res) => {
   const t = req.site.tenant
   const profile = get('SELECT * FROM siteProfiles WHERE tenantId = ?', t.id)
   const totalVisits = get('SELECT COUNT(*) AS n FROM visits WHERE tenantId = ?', t.id).n
-  res.json({ mode: 'tenant', platform, site: { slug: t.slug, base: req.site.base, active: isActive(t), url: siteUrl(t), profile, totalVisits } })
+  res.json({ mode: 'tenant', platform, site: { slug: t.slug, base: req.site.base, active: isActive(t), url: siteUrl(t), profile, totalVisits,
+    business: businessType(t.businessType), appearance: appearance(profile, t.businessType) } })
 })
 
 const imageCol = `(SELECT filePath FROM productImages i WHERE i.productId = p.id ORDER BY i.sortOrder LIMIT 1) AS image`
@@ -40,27 +42,26 @@ r.get('/categories', requireLive, (req, res) => {
 })
 
 r.get('/products', requireLive, (req, res) => {
-  const { type, category, form, search, featured, sort } = req.query
+  const { type, category, search, featured, sort } = req.query
   const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 24, 1), 60)
   const page = Math.max(Number(req.query.page) || 1, 1)
   const where = ['p.tenantId = ?', 'p.isActive = 1'], params = [tid(req)]
-  if (type === 'Virgin' || type === 'Recycled') { where.push('p.type = ?'); params.push(type) }
+  if (type) { where.push('p.type = ?'); params.push(String(type)) }
   if (category) { where.push('c.slug = ?'); params.push(String(category)) }
-  if (form) { where.push('p.form = ?'); params.push(String(form)) }
   if (featured === 'true') where.push('p.isFeatured = 1')
   if (search) {
     const s = '%' + String(search).trim().toLowerCase() + '%'
-    where.push('(LOWER(p.name) LIKE ? OR LOWER(IFNULL(p.grade,\'\')) LIKE ? OR LOWER(IFNULL(p.applications,\'\')) LIKE ? OR LOWER(IFNULL(c.name,\'\')) LIKE ?)')
-    params.push(s, s, s, s)
+    where.push(`(LOWER(p.name) LIKE ? OR LOWER(IFNULL(p.shortDescription,'')) LIKE ? OR LOWER(IFNULL(p.specs,'')) LIKE ?
+      OR LOWER(IFNULL(p.applications,'')) LIKE ? OR LOWER(IFNULL(c.name,'')) LIKE ?)`)
+    params.push(s, s, s, s, s)
   }
   const order = sort === 'name' ? 'p.name' : sort === 'popular' ? 'p.viewCount DESC' : 'p.isFeatured DESC, p.updatedAt DESC'
   const from = `FROM products p LEFT JOIN categories c ON c.id = p.categoryId WHERE ${where.join(' AND ')}`
   const total = get(`SELECT COUNT(*) AS n ${from}`, ...params).n
-  const items = all(`SELECT p.id, p.name, p.slug, p.type, p.form, p.grade, p.mfi, p.shortDescription, p.price, p.isFeatured,
+  const items = all(`SELECT p.id, p.name, p.slug, p.type, p.specs, p.shortDescription, p.price, p.isFeatured,
       c.name AS category, c.slug AS categorySlug, ${imageCol} ${from} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ...params, pageSize, (page - 1) * pageSize).map(x => bools(x, 'isFeatured'))
-  const forms = all(`SELECT DISTINCT form FROM products WHERE tenantId = ? AND isActive = 1 AND form IS NOT NULL ORDER BY form`, tid(req)).map(x => x.form)
-  res.json({ total, page, pageSize, items, forms })
+    ...params, pageSize, (page - 1) * pageSize).map(x => ({ ...bools(x, 'isFeatured'), specs: specsOf(x.specs).slice(0, 2) }))
+  res.json({ total, page, pageSize, items })
 })
 
 r.get('/products/:slug', requireLive, (req, res) => {
@@ -68,12 +69,14 @@ r.get('/products/:slug', requireLive, (req, res) => {
     WHERE p.tenantId = ? AND p.slug = ? AND p.isActive = 1`, tid(req), req.params.slug)
   if (!p) return res.status(404).json({ error: 'Product not found' })
   const images = all('SELECT filePath FROM productImages WHERE productId = ? ORDER BY sortOrder', p.id).map(i => i.filePath)
-  const related = all(`SELECT p.id, p.name, p.slug, p.type, p.form, p.grade, p.shortDescription, p.price, c.name AS category, ${imageCol}
+  const related = all(`SELECT p.id, p.name, p.slug, p.type, p.specs, p.shortDescription, p.price, c.name AS category, ${imageCol}
     FROM products p LEFT JOIN categories c ON c.id = p.categoryId
-    WHERE p.tenantId = ? AND p.isActive = 1 AND p.id <> ? AND (p.categoryId IS ? OR p.type = ?)
+    WHERE p.tenantId = ? AND p.isActive = 1 AND p.id <> ? AND (p.categoryId IS ? OR (p.type <> '' AND p.type = ?))
     ORDER BY (p.categoryId IS ?) DESC, p.isFeatured DESC LIMIT 4`, tid(req), p.id, p.categoryId, p.type, p.categoryId)
-  const { categoryName, categorySlug, tenantId, ...rest } = p
-  res.json({ ...bools(rest, 'isFeatured', 'isActive'), category: categoryName ? { name: categoryName, slug: categorySlug } : null, images, related })
+    .map(x => ({ ...x, specs: specsOf(x.specs).slice(0, 2) }))
+  const { categoryName, categorySlug, tenantId, id, name, slug, type, shortDescription, description, price, applications, isFeatured } = p
+  res.json({ id, name, slug, type, shortDescription, description, price, applications, isFeatured: !!isFeatured, specs: specsOf(p.specs),
+    category: categoryName ? { name: categoryName, slug: categorySlug } : null, images, related })
 })
 
 r.get('/clients', requireLive, (req, res) => {
@@ -97,7 +100,7 @@ r.post('/enquiries', formsLimiter, requireLive, (req, res) => {
   const profile = get('SELECT notifyEmail, email FROM siteProfiles WHERE tenantId = ?', t.id)
   sendMail(profile?.notifyEmail || profile?.email || t.ownerEmail,
     `New enquiry${product ? ' for ' + product.name : ''} from ${name}`,
-    `Name: ${name}\nCompany: ${e.company || ''}\nEmail: ${email || ''}\nPhone: ${phone || ''}\nProduct: ${product?.name || ''}\nQuantity: ${e.quantity || ''}\n\n${e.message || ''}\n\nManage enquiries: ${siteUrl(t)}/admin/enquiries`,
+    `Name: ${name}\nCompany: ${e.company || ''}\nEmail: ${email || ''}\nPhone: ${phone || ''}\nItem: ${product?.name || ''}\nDetails: ${e.quantity || ''}\n\n${e.message || ''}\n\nManage enquiries: ${siteUrl(t)}/admin/enquiries`,
     email)
   res.json({ ok: true })
 })

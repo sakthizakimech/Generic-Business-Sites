@@ -41,7 +41,7 @@ async function view(id) { viewing.value = await api.get('/api/admin/customers/' 
     <div v-if="!list.length" class="card p-10 text-center text-slate-500">No customers yet. Add one, or convert an enquiry into a customer.</div>
     <div v-else class="table-wrap">
       <table class="table">
-        <thead><tr><th>Company</th><th class="hidden md:table-cell">Contact</th><th class="hidden sm:table-cell">City</th><th class="hidden lg:table-cell">GSTIN</th><th>Enquiries</th><th></th></tr></thead>
+        <thead><tr><th>Customer</th><th class="hidden md:table-cell">Contact</th><th class="hidden sm:table-cell">City</th><th class="hidden lg:table-cell">GSTIN</th><th>Enquiries</th><th></th></tr></thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-for="c in list" :key="c.id" class="hover:bg-slate-50">
             <td><button class="text-left font-medium text-slate-900 hover:text-brand" @click="view(c.id)">{{ c.companyName }}</button>
@@ -62,7 +62,7 @@ async function view(id) { viewing.value = await api.get('/api/admin/customers/' 
 
     <Modal v-if="editing" :title="editing.id ? 'Edit customer' : 'Add customer'" wide @close="editing = null">
       <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="save">
-        <div class="sm:col-span-2"><label class="label">Company name *</label><input v-model="form.companyName" class="input" required maxlength="200" /></div>
+        <div class="sm:col-span-2"><label class="label">Customer or company name *</label><input v-model="form.companyName" class="input" required maxlength="200" /></div>
         <div><label class="label">Contact person</label><input v-model="form.contactPerson" class="input" maxlength="120" /></div>
         <div><label class="label">Phone</label><input v-model="form.phone" class="input" type="tel" maxlength="40" /></div>
         <div><label class="label">Email</label><input v-model="form.email" class="input" type="email" maxlength="200" /></div>

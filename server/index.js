@@ -6,6 +6,7 @@ import './db.js'
 import { all, get } from './db.js'
 import { seed } from './seed.js'
 import { tenancy, siteUrl, isActive } from './tenancy.js'
+import { appearance, businessType } from './businessTypes.js'
 import { uploadsDir } from './services.js'
 import siteRoutes from './routes/site.js'
 import authRoutes from './routes/auth.js'
@@ -68,26 +69,29 @@ app.get(/.*/, (req, res) => {
   const file = path.join(dist, 'index.html')
   if (!fs.existsSync(file)) return res.status(503).type('text/plain').send('Front-end not built yet. Run: npm run build')
   let html = fs.readFileSync(file, 'utf8')
-  let title = `${config.platformName} – Admin`, desc = config.platformName, image = null
+  let title = `${config.platformName} – Admin`, desc = config.platformName, image = null, fontsLink = ''
   if (req.site.mode === 'tenant') {
     const t = req.site.tenant
-    const prof = get('SELECT companyName, tagline, metaDescription, heroSubtitle, logoPath FROM siteProfiles WHERE tenantId = ?', t.id) || {}
+    const prof = get('SELECT companyName, tagline, metaDescription, heroSubtitle, logoPath, theme, fontHeading, fontBody FROM siteProfiles WHERE tenantId = ?', t.id) || {}
+    const look = appearance(prof, t.businessType)
+    if (look.fontsUrl) fontsLink = `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="${enc(look.fontsUrl)}">\n`
     const company = prof.companyName || t.name
-    title = `${company} – ${prof.tagline || 'Plastic Raw Materials'}`
+    const bt = businessType(t.businessType)
+    title = prof.tagline ? `${company} – ${prof.tagline}` : company
     desc = prof.metaDescription || prof.heroSubtitle || company
     image = prof.logoPath
     const p = req.path
     if (p.startsWith('/products/')) {
       const prod = get(`SELECT name, type, shortDescription, (SELECT filePath FROM productImages i WHERE i.productId = p.id ORDER BY sortOrder LIMIT 1) AS img
         FROM products p WHERE tenantId = ? AND slug = ? AND isActive = 1`, t.id, p.slice(10).replace(/\/$/, ''))
-      if (prod) { title = `${prod.name} (${prod.type}) | ${company}`; desc = prod.shortDescription || desc; image = prod.img || image }
-    } else if (p.startsWith('/products')) title = `Products – Virgin & Recycled Polymers | ${company}`
+      if (prod) { title = `${prod.name}${prod.type ? ` (${prod.type})` : ''} | ${company}`; desc = prod.shortDescription || desc; image = prod.img || image }
+    } else if (p.startsWith('/products')) title = `${bt.items} | ${company}`
     else if (p.startsWith('/about')) title = `About Us | ${company}`
     else if (p.startsWith('/contact')) title = `Contact Us | ${company}`
   }
   const head = `<title>${enc(title)}</title>\n<meta name="description" content="${enc(desc)}">\n<meta property="og:title" content="${enc(title)}">\n` +
     `<meta property="og:description" content="${enc(desc)}">\n${image ? `<meta property="og:image" content="${enc(image)}">\n` : ''}` +
-    `<script>window.__PT_BASE__=${JSON.stringify(req.site.base)}</script>`
+    fontsLink + `<script>window.__PT_BASE__=${JSON.stringify(req.site.base)}</script>`
   html = html.replace(/<title>.*?<\/title>/, () => head)
   res.setHeader('Cache-Control', 'no-cache')
   const closed = req.site.mode === 'tenant' && !isActive(req.site.tenant) && !/^\/(admin|login|account)(\/|$)/.test(req.path)

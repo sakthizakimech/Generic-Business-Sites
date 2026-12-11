@@ -1,4 +1,5 @@
 <script setup>
+import { biz } from '../../biz'
 import { computed, onMounted, ref } from 'vue'
 import { store } from '../../store'
 import { api } from '../../api'
@@ -10,7 +11,7 @@ onMounted(async () => {
 })
 const nav = computed(() => [
   { to: '/admin', label: 'Dashboard', icon: 'chart' },
-  { to: '/admin/products', label: 'Products', icon: 'box' },
+  { to: '/admin/products', label: biz.value.items || 'Products', icon: 'box' },
   { to: '/admin/categories', label: 'Categories', icon: 'tag' },
   { to: '/admin/enquiries', label: 'Enquiries', icon: 'inbox', badge: newEnquiries.value || null },
   { to: '/admin/customers', label: 'Customers', icon: 'users' },

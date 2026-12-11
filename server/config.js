@@ -17,7 +17,7 @@ export const config = {
   isProd: env('NODE_ENV') === 'production',
   dataDir: path.resolve(root, env('DATA_DIR', 'data')),
 
-  platformName: env('PLATFORM_NAME', 'PolyTrade Cloud'),
+  platformName: env('PLATFORM_NAME', 'BizSites'),
   publicUrl: publicUrl.origin,
   scheme: publicUrl.protocol.replace(':', ''),
   portSuffix: publicUrl.port ? ':' + publicUrl.port : '',
@@ -44,7 +44,7 @@ export const config = {
   smtp: {
     host: env('SMTP_HOST'), port: num('SMTP_PORT', 587), secure: bool('SMTP_SECURE', false),
     user: env('SMTP_USER'), pass: env('SMTP_PASSWORD'),
-    from: env('SMTP_FROM', 'noreply@example.com'), fromName: env('SMTP_FROM_NAME', env('PLATFORM_NAME', 'PolyTrade Cloud')),
+    from: env('SMTP_FROM', 'noreply@example.com'), fromName: env('SMTP_FROM_NAME', env('PLATFORM_NAME', 'BizSites')),
   },
   razorpay: { keyId: env('RAZORPAY_KEY_ID'), keySecret: env('RAZORPAY_KEY_SECRET') },
 }

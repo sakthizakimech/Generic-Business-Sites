@@ -59,3 +59,6 @@ export class HttpError extends Error {
 }
 export const bad = (msg) => new HttpError(400, msg)
 export const notFound = (msg = 'Not found') => new HttpError(404, msg)
+
+/** Product details are stored as JSON: [{ label, value }]. */
+export const specsOf = (s) => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : [] } catch { return [] } }

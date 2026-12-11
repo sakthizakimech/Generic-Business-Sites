@@ -93,10 +93,35 @@ const migrations = [
     productId INTEGER, device TEXT NOT NULL, ipHash TEXT NOT NULL, visitedAt TEXT NOT NULL);
   CREATE INDEX ix_visits ON visits(tenantId, visitedAt);
   `,
+  // 2: any kind of business (not only plastics). Sites created before this were plastic traders.
+  () => {
+    db.exec(`
+      ALTER TABLE tenants ADD COLUMN businessType TEXT NOT NULL DEFAULT 'plastics';
+      ALTER TABLE siteProfiles ADD COLUMN statValue TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN statLabel TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN highlightsTitle TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN ctaLabel TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN openingHours TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN theme TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN fontHeading TEXT;
+      ALTER TABLE siteProfiles ADD COLUMN fontBody TEXT;
+      ALTER TABLE products ADD COLUMN specs TEXT;
+    `)
+    for (const p of db.prepare('SELECT id, tonnesPerMonth FROM siteProfiles WHERE tonnesPerMonth IS NOT NULL').all())
+      db.prepare('UPDATE siteProfiles SET statValue = ?, statLabel = ? WHERE id = ?')
+        .run(Number(p.tonnesPerMonth).toLocaleString('en-IN') + ' MT', 'Supplied every month', p.id)
+    db.exec(`UPDATE siteProfiles SET highlightsTitle = 'Industries we serve' WHERE industries IS NOT NULL`)
+    const labels = [['form', 'Form'], ['grade', 'Grade'], ['mfi', 'Melt Flow Index (MFI)'], ['density', 'Density'],
+      ['color', 'Colour'], ['packaging', 'Packaging'], ['minOrderQty', 'Minimum order']]
+    for (const p of db.prepare('SELECT * FROM products').all()) {
+      const specs = labels.filter(([k]) => p[k]).map(([k, label]) => ({ label, value: p[k] }))
+      db.prepare('UPDATE products SET specs = ? WHERE id = ?').run(JSON.stringify(specs), p.id)
+    }
+  },
 ]
 
 db.exec('CREATE TABLE IF NOT EXISTS schemaVersion (version INTEGER NOT NULL)')
 const current = db.prepare('SELECT MAX(version) AS v FROM schemaVersion').get().v ?? 0
 migrations.forEach((sql, i) => {
-  if (i + 1 > current) tx(() => { db.exec(sql); db.prepare('INSERT INTO schemaVersion (version) VALUES (?)').run(i + 1) })
+  if (i + 1 > current) tx(() => { typeof sql === 'function' ? sql() : db.exec(sql); db.prepare('INSERT INTO schemaVersion (version) VALUES (?)').run(i + 1) })
 })

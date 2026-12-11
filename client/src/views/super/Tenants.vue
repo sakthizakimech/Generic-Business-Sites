@@ -8,15 +8,16 @@ import Icon from '../../components/Icon.vue'
 import Modal from '../../components/Modal.vue'
 
 const router = useRouter()
-const list = ref([]), plans = ref([]), f = ref({ search: '', status: '' })
+const list = ref([]), plans = ref([]), types = ref([]), f = ref({ search: '', status: '' })
 const creating = ref(false), created = ref(null), error = ref(''), busy = ref(false), slugOk = ref(null)
-const blank = () => ({ companyName: '', slug: '', ownerName: '', email: '', phone: '', whatsApp: '', password: '', address: '', gstNo: '',
+const blank = () => ({ businessType: '', companyName: '', slug: '', ownerName: '', email: '', phone: '', whatsApp: '', password: '', address: '', gstNo: '',
   planId: plans.value[1]?.id || plans.value[0]?.id, years: 1, trial: false, amount: null, reference: '', customDomain: '', domainVerified: false })
 const form = reactive({})
 
 const load = async () => { list.value = await api.get('/api/super/tenants' + qs(f.value)) }
 let t; watch(f, () => { clearTimeout(t); t = setTimeout(load, 250) }, { deep: true, immediate: true })
-onMounted(async () => { plans.value = await api.get('/api/super/plans') })
+onMounted(async () => { [plans.value, types.value] = await Promise.all([api.get('/api/super/plans'), api.get('/api/super/business-types')]) })
+const typeName = (key) => types.value.find(t => t.key === key)?.name || key
 
 function openCreate() {
   Object.assign(form, blank(), { password: Math.random().toString(36).slice(2, 6) + Math.random().toString(36).slice(2, 8) })
@@ -40,7 +41,9 @@ function status(t) {
   return ['Active', 'bg-emerald-100 text-emerald-700']
 }
 async function create() {
-  error.value = ''; busy.value = true
+  error.value = ''
+  if (!form.businessType) { error.value = 'Please choose the type of business.'; return }
+  busy.value = true
   try {
     const r = await api.post('/api/super/tenants', form)
     created.value = { ...r, email: form.email, password: form.password, company: form.companyName, phone: form.whatsApp || form.phone }
@@ -62,10 +65,10 @@ function copyWelcome() { navigator.clipboard?.writeText(welcomeText.value); toas
     </div>
     <div class="table-wrap">
       <table class="table">
-        <thead><tr><th>Customer</th><th class="hidden md:table-cell">Plan</th><th>Status</th><th class="hidden sm:table-cell">Paid until</th><th class="hidden lg:table-cell">Products</th><th class="hidden lg:table-cell">Enquiries</th></tr></thead>
+        <thead><tr><th>Customer</th><th class="hidden md:table-cell">Plan</th><th>Status</th><th class="hidden sm:table-cell">Paid until</th><th class="hidden lg:table-cell">Items</th><th class="hidden lg:table-cell">Enquiries</th></tr></thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-for="t in list" :key="t.id" class="cursor-pointer hover:bg-slate-50" @click="router.push('/super/tenants/' + t.id)">
-            <td><div class="font-medium text-slate-900">{{ t.name }}</div><div class="text-xs text-slate-500">{{ t.url.replace(/^https?:\/\//, '') }} · {{ t.ownerEmail }}</div></td>
+            <td><div class="font-medium text-slate-900">{{ t.name }}</div><div class="text-xs text-slate-500">{{ typeName(t.businessType) }} · {{ t.url.replace(/^https?:\/\//, '') }} · {{ t.ownerEmail }}</div></td>
             <td class="hidden md:table-cell">{{ t.plan }}</td>
             <td><span class="badge" :class="status(t)[1]">{{ status(t)[0] }}</span></td>
             <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(t.subscriptionEndsAt) }}</td>
@@ -93,6 +96,17 @@ function copyWelcome() { navigator.clipboard?.writeText(welcomeText.value); toas
       <form v-else class="space-y-6" @submit.prevent="create">
         <section class="grid gap-4 sm:grid-cols-2">
           <h3 class="font-semibold text-slate-900 sm:col-span-2">1. Business details</h3>
+          <div class="sm:col-span-2">
+            <span class="label">Type of business * <span class="font-normal text-slate-400">(sets the starting text, categories, theme and fonts; all can be changed later)</span></span>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <button v-for="bt in types" :key="bt.key" type="button" class="flex flex-col items-start gap-1 rounded-lg border-2 p-3 text-left transition"
+                :class="form.businessType === bt.key ? 'border-brand bg-brand-light' : 'border-slate-200 hover:border-slate-300'" @click="form.businessType = bt.key">
+                <span class="flex h-8 w-8 items-center justify-center rounded-md text-white" :style="{ background: bt.color }"><Icon :name="bt.icon" :size="18" /></span>
+                <span class="text-sm font-semibold leading-tight text-slate-900">{{ bt.name }}</span>
+                <span class="text-xs leading-snug text-slate-500">{{ bt.description }}</span>
+              </button>
+            </div>
+          </div>
           <div><label class="label">Company name *</label><input v-model="form.companyName" class="input" required maxlength="150" /></div>
           <div><label class="label">GSTIN</label><input v-model="form.gstNo" class="input uppercase" maxlength="30" /></div>
           <div class="sm:col-span-2"><label class="label">Address</label><input v-model="form.address" class="input" maxlength="500" /></div>
@@ -115,7 +129,7 @@ function copyWelcome() { navigator.clipboard?.writeText(welcomeText.value); toas
               <input v-model="form.slug" class="input" required pattern="[a-z0-9\-]{3,40}" @input="slugTouched = true" />
               <span v-if="store.platform.urlMode === 'subdomain'" class="shrink-0 text-sm text-slate-500">.{{ store.platform.domain }}</span></div>
             <p v-if="slugOk === true" class="mt-1 text-xs text-emerald-600">✓ Available</p><p v-else-if="slugOk === false" class="mt-1 text-xs text-red-600">Not available</p></div>
-          <div><label class="label">Customer's own domain <span class="font-normal text-slate-400">(optional)</span></label><input v-model="form.customDomain" class="input" placeholder="acmepolymers.com" /></div>
+          <div><label class="label">Customer's own domain <span class="font-normal text-slate-400">(optional)</span></label><input v-model="form.customDomain" class="input" placeholder="yourbusiness.com" /></div>
           <label v-if="form.customDomain" class="flex items-center gap-2 text-sm sm:col-span-2"><input v-model="form.domainVerified" type="checkbox" class="rounded text-brand" />DNS is already pointed to our server; activate the domain now</label>
         </section>
 

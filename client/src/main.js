@@ -3,7 +3,7 @@ import './style.css'
 import App from './App.vue'
 import { store, loadAuth } from './store'
 import { createAppRouter } from './router'
-import { applyBrand } from './utils'
+import { applyAppearance, applyBrand } from './utils'
 
 async function boot() {
   store.base = (window.__PT_BASE__ || '').replace(/\/$/, '')
@@ -16,6 +16,7 @@ async function boot() {
     store.mode = 'unknown'
   }
   applyBrand(store.site?.profile?.primaryColor || '#0b5cad')
+  applyAppearance(store.site?.appearance)
   loadAuth()
   const app = createApp(App)
   app.use(createAppRouter())

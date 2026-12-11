@@ -8,6 +8,7 @@ import { config } from './config.js'
 import { get, insert, run, tx, update } from './db.js'
 import { addYears, nowIso, randomToken, slugify } from './util.js'
 import { invalidateTenant } from './tenancy.js'
+import { businessType, fill } from './businessTypes.js'
 
 // ---------------------------------------------------------------- Email (skipped with a log line when SMTP is not set)
 let transport = null
@@ -44,7 +45,7 @@ export const razorpay = {
 }
 
 // ---------------------------------------------------------------- Domain ownership check (TXT record)
-export const TXT_PREFIX = '_polytrade'
+export const TXT_PREFIX = '_bizsites'
 export async function verifyDomainTxt(domain, token) {
   try {
     const records = (await dns.resolveTxt(`${TXT_PREFIX}.${domain}`)).map(r => r.join(''))
@@ -97,25 +98,23 @@ export function extendSubscription(tenant, plan, years, amount, method, referenc
   return end
 }
 
-export const DEFAULT_CATEGORIES = ['PP (Polypropylene)', 'HDPE', 'LDPE', 'LLDPE', 'PVC', 'PET', 'ABS', 'PS / HIPS', 'Nylon (PA)', 'Engineering Plastics']
 
 /** Creates a customer website: tenant, admin login, starter profile, default categories, first subscription record. */
-export function createTenant({ company, slug, ownerName, email, phone, password, plan, endsAt, isTrial, amount = 0, method, reference }) {
+export function createTenant({ businessType: typeKey, company, slug, ownerName, email, phone, password, plan, endsAt, isTrial, amount = 0, method, reference }) {
   const now = nowIso()
+  const bt = businessType(typeKey), v = { company }
   const id = tx(() => {
     const tenantId = insert('tenants', { slug, name: company, ownerEmail: email, ownerPhone: phone || null, planId: plan.id,
-      subscriptionEndsAt: endsAt, isTrial: isTrial ? 1 : 0, isSuspended: 0, customDomainVerified: 0,
+      subscriptionEndsAt: endsAt, isTrial: isTrial ? 1 : 0, isSuspended: 0, customDomainVerified: 0, businessType: bt.key,
       domainVerifyToken: 'pt-' + randomToken(12), createdAt: now })
     insert('users', { tenantId, email, name: ownerName || company, role: 'TenantAdmin', passwordHash: bcrypt.hashSync(password, 10), createdAt: now })
     insert('siteProfiles', {
-      tenantId, companyName: company, tagline: 'Virgin & Recycled Plastic Raw Materials',
-      heroTitle: 'Trusted Supplier of Virgin & Recycled Polymers',
-      heroSubtitle: 'Consistent quality PP, HDPE, LDPE, LLDPE, PVC, PET and engineering plastics, delivered on time for manufacturers across industries.',
-      aboutText: `${company} is a trader and supplier of plastic raw materials. We supply prime virgin polymers from leading producers and quality-tested recycled granules, helping manufacturers reduce cost and environmental impact.`,
-      email, phone: phone || null, whatsApp: phone || null, notifyEmail: email,
-      industries: 'Packaging\nAutomotive\nPipes & Fittings\nHousehold Products\nAgriculture\nTextiles & Fibre\nElectrical\nConstruction',
+      tenantId, companyName: company, tagline: fill(bt.tagline, v), heroTitle: fill(bt.heroTitle, v), heroSubtitle: fill(bt.heroSubtitle, v),
+      aboutText: fill(bt.about, v), primaryColor: bt.color, email, phone: phone || null, whatsApp: phone || null, notifyEmail: email,
+      highlightsTitle: bt.highlightsTitle, industries: bt.highlights.join('\n'), ctaLabel: bt.cta, statLabel: bt.statLabel,
+      theme: bt.theme, fontHeading: bt.fontHeading, fontBody: bt.fontBody,
     })
-    DEFAULT_CATEGORIES.forEach((c, i) => insert('categories', { tenantId, name: c, slug: slugify(c), sortOrder: i }))
+    bt.categories.forEach((c, i) => insert('categories', { tenantId, name: c, slug: slugify(c), sortOrder: i }))
     insert('subscriptionPayments', { tenantId, planId: plan.id, periodStart: now, periodEnd: endsAt, amount, currency: plan.currency,
       method: method || (isTrial ? 'Trial' : 'Manual'), reference: reference || null, createdAt: now })
     return tenantId

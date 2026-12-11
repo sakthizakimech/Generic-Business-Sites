@@ -6,11 +6,14 @@ import { requireSuper } from '../auth.js'
 import { addDays, addYears, bad, bools, clean, isEmail, isValidSlug, normalizeDomain, notFound, nowIso, randomToken } from '../util.js'
 import { defaultUrl, invalidateTenant, loadTenant, siteUrl } from '../tenancy.js'
 import { createTenant, extendSubscription, getPlan } from '../services.js'
+import { BUSINESS_TYPES, typeList } from '../businessTypes.js'
 
 const r = Router()
 export default r
 r.use(requireSuper)
 const TENANT_BOOLS = ['isTrial', 'isSuspended', 'customDomainVerified']
+
+r.get('/business-types', (req, res) => res.json(typeList()))
 
 r.get('/stats', (req, res) => {
   const now = nowIso(), in30 = addDays(now, 30), yearStart = now.slice(0, 4) + '-01-01'
@@ -64,16 +67,17 @@ r.post('/tenants', (req, res) => {
   if (String(b.password || '').length < 8) throw bad('Password must be at least 8 characters.')
   const plan = getPlan(Number(b.planId))
   if (!plan) throw bad('Choose a plan.')
+  if (!BUSINESS_TYPES[b.businessType]) throw bad('Choose the type of business.')
   let domain = null
   if (clean(b.customDomain)) {
     domain = normalizeDomain(b.customDomain)
-    if (!domain) throw bad('Domain should look like acmepolymers.com')
+    if (!domain) throw bad('Domain should look like yourbusiness.com')
     if (get('SELECT 1 FROM tenants WHERE customDomain = ?', domain)) throw bad('That domain is already used by another customer.')
   }
   const years = Math.min(Math.max(Number(b.years) || 1, 1), 10)
   const trial = !!b.trial
   const id = createTenant({
-    company, slug, ownerName: clean(b.ownerName, 100), email, phone: clean(b.phone, 40), password: b.password, plan,
+    businessType: b.businessType, company, slug, ownerName: clean(b.ownerName, 100), email, phone: clean(b.phone, 40), password: b.password, plan,
     endsAt: trial ? addDays(nowIso(), config.trialDays) : addYears(nowIso(), years), isTrial: trial,
     amount: trial ? 0 : (b.amount === null || b.amount === undefined || b.amount === '' ? plan.priceYearly * years : Number(b.amount)),
     method: trial ? 'Trial' : 'Manual', reference: trial ? null : clean(b.reference, 200),
@@ -105,6 +109,7 @@ r.put('/tenants/:id', (req, res) => {
   update('tenants', {
     name: clean(b.name, 150) || t.name, ownerEmail: clean(b.ownerEmail, 200)?.toLowerCase() || t.ownerEmail, ownerPhone: clean(b.ownerPhone, 40),
     planId: Number(b.planId), isSuspended: !!b.isSuspended,
+    ...(BUSINESS_TYPES[b.businessType] ? { businessType: b.businessType } : {}),
     ...(ends && !isNaN(ends) ? { subscriptionEndsAt: ends.toISOString() } : {}),
   }, 'id = ?', t.id)
   invalidateTenant(t)
@@ -140,7 +145,7 @@ r.put('/tenants/:id/domain', (req, res) => {
     update('tenants', { customDomain: null, customDomainVerified: 0 }, 'id = ?', t.id)
   } else {
     const d = normalizeDomain(req.body.domain)
-    if (!d) throw bad('Domain should look like acmepolymers.com')
+    if (!d) throw bad('Domain should look like yourbusiness.com')
     if (d === config.domain || d.endsWith('.' + config.domain)) throw bad('That domain belongs to the platform.')
     if (get('SELECT 1 FROM tenants WHERE customDomain = ? AND id <> ?', d, t.id)) throw bad('That domain is already used by another customer.')
     update('tenants', { customDomain: d, customDomainVerified: !!req.body.verified,

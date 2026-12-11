@@ -1,4 +1,5 @@
 <script setup>
+import { biz } from '../../biz'
 import { onMounted, ref } from 'vue'
 import { api } from '../../api'
 import { formatDate } from '../../utils'
@@ -30,7 +31,7 @@ const statusClass = { New: 'bg-amber-100 text-amber-800', Contacted: 'bg-sky-100
     <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <StatCard label="Visitors today" :value="d.visits.today" icon="eye" :hint="`${d.visits.uniqueToday} unique · ${d.visits.month} this month`" />
       <StatCard label="New enquiries" :value="d.enquiries.new" icon="inbox" tone="amber" :hint="`${d.enquiries.month} this month · ${d.enquiries.total} total`" />
-      <StatCard label="Products" :value="d.products.total" icon="box" tone="green" :hint="`${d.products.virgin} virgin · ${d.products.recycled} recycled`" />
+      <StatCard :label="biz.items" :value="d.products.total" icon="box" tone="green" :hint="d.products.byType.length ? d.products.byType.map(x => `${x.count} ${x.type.toLowerCase()}`).join(' · ') : `${d.products.active} live on website`" />
       <StatCard label="Customers" :value="d.customers" icon="users" tone="slate" :hint="`${d.visits.total.toLocaleString('en-IN')} visits all time`" />
     </div>
 
@@ -41,7 +42,7 @@ const statusClass = { New: 'bg-amber-100 text-amber-800', Contacted: 'bg-sky-100
         <div class="mt-6"><BarChart :data="d.visits.daily" /></div>
       </div>
       <div class="card p-5">
-        <h2 class="font-semibold text-slate-900">Most viewed products</h2>
+        <h2 class="font-semibold text-slate-900">Most viewed</h2>
         <ol class="mt-4 space-y-3">
           <li v-for="(p, i) in d.products.top" :key="p.id" class="flex items-center gap-3 text-sm">
             <span class="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">{{ i + 1 }}</span>

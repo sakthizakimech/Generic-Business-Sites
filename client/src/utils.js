@@ -40,6 +40,22 @@ export function applyBrand(hex) {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', hex)
 }
 
+/** Applies a website's theme and fonts (only inside the public site, see .site-theme in style.css). */
+export function applyAppearance(look) {
+  if (!look) return
+  const root = document.documentElement.style
+  root.setProperty('--font-heading', `"${look.fontHeading}"`)
+  root.setProperty('--font-body', `"${look.fontBody}"`)
+  loadFonts(look.fontsUrl, 'pt-fonts')
+}
+export function loadFonts(url, id) {
+  if (!url) return
+  let link = document.getElementById(id) || [...document.querySelectorAll('link[rel=stylesheet]')].find(l => l.href === url)
+  if (!link) { link = document.createElement('link'); link.rel = 'stylesheet'; document.head.appendChild(link) }
+  link.id = id
+  if (link.href !== url) link.href = url
+}
+
 /** Short polymer code used on placeholder images, e.g. "HDPE", "PP". */
 export function polymerCode(product) {
   const text = ((product.category || '') + ' ' + (product.name || '')).toUpperCase()

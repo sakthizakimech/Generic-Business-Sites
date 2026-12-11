@@ -1,11 +1,15 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { biz } from '../biz'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store, logout } from '../store'
 import Icon from './Icon.vue'
 
 const props = defineProps({ nav: Array, title: String, subtitle: String, siteUrl: String, loginPath: String })
 const route = useRoute(), router = useRouter()
+// Page titles follow the business type (e.g. "Services" / "Add service" for a salon).
+const pageTitle = computed(() => (route.meta.title || '').replace('Products', biz.value.items || 'Products')
+  .replace(/product$/, (biz.value.item || 'product').toLowerCase()))
 const open = ref(false)
 watch(() => route.fullPath, () => { open.value = false })
 const isActive = (to) => to === props.nav[0].to ? route.path === to : route.path.startsWith(to)
@@ -39,7 +43,7 @@ function signOut() { logout(); router.push(props.loginPath) }
     <div class="lg:pl-64">
       <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
         <button class="btn-ghost -ml-2 p-2 lg:hidden" aria-label="Open menu" @click="open = true"><Icon name="menu" :size="22" /></button>
-        <h1 class="truncate text-lg font-semibold text-slate-900">{{ route.meta.title }}</h1>
+        <h1 class="truncate text-lg font-semibold text-slate-900">{{ pageTitle }}</h1>
         <div class="ml-auto flex items-center gap-3 text-sm">
           <RouterLink :to="nav.find(n => n.icon === 'lock')?.to || '#'" class="hidden text-slate-500 hover:text-slate-900 sm:block">{{ store.user?.name }}</RouterLink>
         </div>

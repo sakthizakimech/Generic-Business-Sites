@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { --brand: 11 92 173; --brand-dark: 8 66 125; --brand-light: 231 240 250; }
+:root { --brand: 11 92 173; --brand-dark: 8 66 125; --brand-light: 231 240 250; --font-heading: "Inter"; --font-body: "Inter"; }
 
 @layer components {
   .container-site { @apply mx-auto w-full max-w-site px-4 sm:px-6; }
@@ -16,8 +16,8 @@
   .label { @apply mb-1 block text-sm font-medium text-slate-700; }
   .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
   .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-  .badge-virgin { @apply badge bg-sky-100 text-sky-800; }
-  .badge-recycled { @apply badge bg-emerald-100 text-emerald-800; }
+  .badge-v0 { @apply badge bg-sky-100 text-sky-800; }
+  .badge-v1 { @apply badge bg-emerald-100 text-emerald-800; }
   .section-title { @apply text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl; }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[0.18em] text-brand; }
   .table-wrap { @apply overflow-x-auto rounded-xl border border-slate-200 bg-white; }
@@ -26,3 +26,33 @@
   .table td { @apply px-4 py-3 align-top; }
   .prose-plain { @apply whitespace-pre-line leading-relaxed text-slate-600; }
 }
+
+/* ---------------------------------------------------------------- Customer website look
+   Fonts and theme apply only inside the public site (.site-theme), never to the admin panels. */
+.site-theme { font-family: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.site-theme h1, .site-theme h2, .site-theme h3, .site-theme .font-heading {
+  font-family: var(--font-heading), ui-sans-serif, system-ui, Georgia, serif;
+}
+
+/* Modern: soft, rounded */
+[data-theme="modern"] .btn { border-radius: 9999px; }
+[data-theme="modern"] .card, [data-theme="modern"] .rounded-xl { border-radius: 1.25rem; }
+[data-theme="modern"] .input { border-radius: 0.75rem; }
+
+/* Elegant: cream background, square buttons, light letter-spaced headings */
+[data-theme="elegant"] { background: #fbf8f3; }
+[data-theme="elegant"] .bg-white { background-color: #fffdf9; }
+[data-theme="elegant"] .bg-slate-50 { background-color: #f6f0e7; }
+[data-theme="elegant"] .btn { border-radius: 0; text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.75rem; padding-top: 0.85rem; padding-bottom: 0.85rem; }
+[data-theme="elegant"] .card, [data-theme="elegant"] .rounded-xl, [data-theme="elegant"] .rounded-lg, [data-theme="elegant"] .rounded-2xl { border-radius: 2px; }
+[data-theme="elegant"] .card { box-shadow: none; border-color: #e9dfd0; }
+[data-theme="elegant"] .input { border-radius: 0; }
+[data-theme="elegant"] h1, [data-theme="elegant"] h2 { font-weight: 600; letter-spacing: 0.01em; }
+[data-theme="elegant"] .section-title { font-size: 2.1rem; }
+[data-theme="elegant"] .border-slate-200 { border-color: #ece3d6; }
+
+/* Bold: strong uppercase headings, firm corners */
+[data-theme="bold"] .btn { border-radius: 0.25rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+[data-theme="bold"] .card, [data-theme="bold"] .rounded-xl { border-radius: 0.375rem; }
+[data-theme="bold"] h1, [data-theme="bold"] .section-title { text-transform: uppercase; letter-spacing: 0.01em; }
+[data-theme="bold"] .eyebrow { color: rgb(var(--brand-dark)); }

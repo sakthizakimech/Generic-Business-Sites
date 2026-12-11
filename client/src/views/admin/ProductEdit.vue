@@ -4,21 +4,38 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api'
 import { toast } from '../../store'
 import Icon from '../../components/Icon.vue'
+import { biz } from '../../biz'
 
 const route = useRoute(), router = useRouter()
 const isNew = computed(() => !route.params.id)
 const categories = ref([]), images = ref([]), error = ref(''), saving = ref(false), uploading = ref(false)
 const form = reactive({
-  name: '', type: 'Virgin', categoryId: null, form: 'Granules', grade: '', mfi: '', density: '', color: '', applications: '',
-  packaging: '25 kg bags', minOrderQty: '', price: '', shortDescription: '', description: '', isFeatured: false, isActive: true,
+  name: '', type: biz.value.variants?.options[0]?.value || '', categoryId: null, applications: '',
+  price: '', shortDescription: '', description: '', isFeatured: false, isActive: true,
 })
-const forms = ['Granules', 'Pellets', 'Regrind', 'Flakes', 'Powder', 'Lumps', 'Sheet / Film']
+// Details: the business type's suggested fields first, then any extra rows the owner adds.
+const suggested = computed(() => biz.value.specFields || [])
+const fixed = reactive({})           // label -> value for suggested fields
+const extra = ref([])                // [{ label, value }]
+const item = computed(() => (biz.value.item || 'Product').toLowerCase())
+function setSpecs(specs) {
+  suggested.value.forEach(f => { fixed[f.label] = '' })
+  extra.value = []
+  for (const x of specs || []) {
+    if (suggested.value.some(f => f.label === x.label)) fixed[x.label] = x.value
+    else extra.value.push({ ...x })
+  }
+}
+setSpecs([])
+const specs = () => [...suggested.value.map(f => ({ label: f.label, value: fixed[f.label] })), ...extra.value]
+  .filter(x => (x.label || '').trim() && (x.value || '').trim())
 
 onMounted(async () => {
   categories.value = await api.get('/api/admin/categories')
   if (!isNew.value) {
     const p = await api.get('/api/admin/products/' + route.params.id)
     Object.keys(form).forEach(k => { if (p[k] !== undefined) form[k] = p[k] ?? (typeof form[k] === 'boolean' ? false : '') })
+    setSpecs(p.specs)
     images.value = p.images
   }
 })
@@ -26,14 +43,14 @@ onMounted(async () => {
 async function save() {
   error.value = ''; saving.value = true
   try {
-    const body = { ...form, categoryId: form.categoryId || null }
+    const body = { ...form, categoryId: form.categoryId || null, specs: specs() }
     if (isNew.value) {
       const p = await api.post('/api/admin/products', body)
-      toast('Product added. Now upload photos.')
+      toast('Saved. Now upload photos.')
       router.replace('/admin/products/' + p.id)
     } else {
       await api.put('/api/admin/products/' + route.params.id, body)
-      toast('Product saved')
+      toast('Saved')
     }
   } catch (e) { error.value = e.message; window.scrollTo({ top: 0, behavior: 'smooth' }) }
   finally { saving.value = false }
@@ -62,49 +79,51 @@ async function makePrimary(img) {
 
 <template>
   <form class="mx-auto max-w-4xl space-y-6" @submit.prevent="save">
-    <RouterLink to="/admin/products" class="text-sm text-slate-500 hover:text-brand">← All products</RouterLink>
+    <RouterLink to="/admin/products" class="text-sm text-slate-500 hover:text-brand">← All {{ biz.items?.toLowerCase() }}</RouterLink>
     <p v-if="error" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ error }}</p>
 
     <section class="card space-y-4 p-6">
       <h2 class="font-semibold text-slate-900">Basic details</h2>
-      <div><label class="label">Product name *</label><input v-model="form.name" class="input" required maxlength="150" placeholder="e.g. PP Injection Moulding Grade" /></div>
-      <div class="grid gap-4 sm:grid-cols-3">
-        <div>
-          <span class="label">Material type *</span>
+      <div><label class="label">Name *</label><input v-model="form.name" class="input" required maxlength="150" /></div>
+      <div class="grid gap-4" :class="biz.variants ? 'sm:grid-cols-2' : ''">
+        <div v-if="biz.variants">
+          <span class="label">{{ biz.variants.label }} *</span>
           <div class="flex gap-2">
-            <label v-for="t in ['Virgin', 'Recycled']" :key="t" class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium"
-              :class="form.type === t ? (t === 'Virgin' ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-emerald-500 bg-emerald-50 text-emerald-800') : 'border-slate-300'">
-              <input v-model="form.type" type="radio" :value="t" class="sr-only" />{{ t }}
+            <label v-for="(o, i) in biz.variants.options" :key="o.value" class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-center text-sm font-medium"
+              :class="form.type === o.value ? (i === 0 ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-emerald-500 bg-emerald-50 text-emerald-800') : 'border-slate-300'">
+              <input v-model="form.type" type="radio" :value="o.value" class="sr-only" />{{ o.value }}
             </label>
           </div>
         </div>
         <div><label class="label">Category</label>
           <select v-model="form.categoryId" class="input"><option :value="null">— None —</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option></select></div>
-        <div><label class="label">Form</label>
-          <input v-model="form.form" class="input" list="forms" maxlength="50" /><datalist id="forms"><option v-for="f in forms" :key="f" :value="f" /></datalist></div>
       </div>
-      <div><label class="label">Short description <span class="font-normal text-slate-400">(shown on product cards and Google)</span></label>
+      <div><label class="label">Price <span class="font-normal text-slate-400">(leave empty for "{{ biz.priceEmpty }}")</span></label><input v-model="form.price" class="input" maxlength="100" :placeholder="biz.pricePlaceholder" /></div>
+      <div><label class="label">Short description <span class="font-normal text-slate-400">(shown on cards and in Google)</span></label>
         <input v-model="form.shortDescription" class="input" maxlength="300" /></div>
       <div><label class="label">Full description</label><textarea v-model="form.description" class="input" rows="6" maxlength="8000" /></div>
     </section>
 
     <section class="card space-y-4 p-6">
-      <h2 class="font-semibold text-slate-900">Technical specifications</h2>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div><label class="label">Grade</label><input v-model="form.grade" class="input" maxlength="100" placeholder="e.g. H110MA" /></div>
-        <div><label class="label">MFI (Melt Flow Index)</label><input v-model="form.mfi" class="input" maxlength="60" placeholder="e.g. 11 g/10 min" /></div>
-        <div><label class="label">Density</label><input v-model="form.density" class="input" maxlength="60" placeholder="e.g. 0.905 g/cm³" /></div>
-        <div><label class="label">Colour</label><input v-model="form.color" class="input" maxlength="60" placeholder="Natural / Black / Milky" /></div>
-        <div><label class="label">Packaging</label><input v-model="form.packaging" class="input" maxlength="200" /></div>
-        <div><label class="label">Minimum order</label><input v-model="form.minOrderQty" class="input" maxlength="100" placeholder="e.g. 1 MT" /></div>
-        <div><label class="label">Price <span class="font-normal text-slate-400">(leave empty for "on request")</span></label><input v-model="form.price" class="input" maxlength="100" placeholder="e.g. ₹ 98/kg" /></div>
-        <div class="sm:col-span-2"><label class="label">Applications <span class="font-normal text-slate-400">(comma separated)</span></label><input v-model="form.applications" class="input" maxlength="1000" /></div>
+      <div>
+        <h2 class="font-semibold text-slate-900">{{ biz.specsTitle }}</h2>
+        <p class="mt-1 text-sm text-slate-500">Fill in what applies and leave the rest empty. Add your own rows for anything else.</p>
       </div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div v-for="f in suggested" :key="f.label"><label class="label">{{ f.label }}</label><input v-model="fixed[f.label]" class="input" maxlength="300" :placeholder="f.placeholder" /></div>
+      </div>
+      <div v-for="(x, i) in extra" :key="i" class="flex gap-2">
+        <input v-model="x.label" class="input w-2/5" maxlength="60" placeholder="Detail (e.g. Warranty)" aria-label="Detail name" />
+        <input v-model="x.value" class="input flex-1" maxlength="300" placeholder="Value" aria-label="Detail value" />
+        <button type="button" class="btn-ghost p-2 text-red-600" aria-label="Remove row" @click="extra.splice(i, 1)"><Icon name="trash" :size="18" /></button>
+      </div>
+      <button type="button" class="btn-outline btn-sm" @click="extra.push({ label: '', value: '' })"><Icon name="plus" :size="16" />Add a detail</button>
+      <div><label class="label">{{ biz.tagsLabel }} <span class="font-normal text-slate-400">(comma separated)</span></label><input v-model="form.applications" class="input" maxlength="1000" /></div>
     </section>
 
     <section class="card p-6">
       <h2 class="font-semibold text-slate-900">Photos</h2>
-      <p v-if="isNew" class="mt-2 text-sm text-slate-500">Save the product first, then you can upload photos.</p>
+      <p v-if="isNew" class="mt-2 text-sm text-slate-500">Save first, then you can upload photos.</p>
       <template v-else>
         <p class="mt-1 text-sm text-slate-500">JPG, PNG or WEBP, up to 5 MB each, max 10 photos. The first photo is the main image.</p>
         <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -131,7 +150,7 @@ async function makePrimary(img) {
 
     <div class="sticky bottom-0 -mx-4 flex justify-end gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
       <RouterLink to="/admin/products" class="btn-outline">Cancel</RouterLink>
-      <button class="btn-primary" :disabled="saving">{{ saving ? 'Saving…' : isNew ? 'Add product' : 'Save changes' }}</button>
+      <button class="btn-primary" :disabled="saving">{{ saving ? 'Saving…' : isNew ? 'Add ' + item : 'Save changes' }}</button>
     </div>
   </form>
 </template>

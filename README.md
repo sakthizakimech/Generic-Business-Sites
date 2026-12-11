@@ -1,15 +1,53 @@
-# PolyTrade Cloud
+# BizSites
 
-Websites for plastic raw-material traders (virgin and recycled polymers), sold on yearly subscription.
+Websites for any small business, such as beauty parlours, boutiques, clothing stores, hydraulic equipment sellers,
+home-made product sellers and plastic traders, sold on yearly subscription.
 **Everything is one Node.js app:** the website, the admin panels, the API and the SQLite database.
+Set `PLATFORM_NAME` to your own brand name.
 
 | Who | Where | What they do |
 |---|---|---|
 | **Super user** (you) | `yourplatform.com/super` | Onboard customers, record payments, set plans, suspend or renew sites, connect domains |
-| **Admin** (the customer who bought a website) | `yourplatform.com/kaveri/admin` | Products, photos, categories, enquiries, customer list, website settings, visitor stats, own domain |
+| **Admin** (the customer who bought a website) | `yourplatform.com/kaveri/admin` | Products or services, photos, categories, enquiries, customer list, theme, fonts and colours, visitor stats, own domain |
 | **User** (public visitor) | `yourplatform.com/kaveri` or `www.kaveriplastics.com` | Browse products, send enquiries, contact page |
 
 There is no public sign-up. Only the super user creates customer websites.
+
+## Business types
+
+When you add a customer you pick their type of business. The type sets the starting point:
+
+- the text on the home and about pages, and the categories
+- the detail fields on each item (a salon service has *Duration*; a hydraulic pump has *Pressure rating*)
+- the wording: *Products* or *Services* or *Collection*, *Get a Quote* or *Book Appointment* or *Order Now*
+- the theme, fonts and brand colour
+
+| Type | Menu label | Main button | Theme · fonts |
+|---|---|---|---|
+| General business | Products | Enquire Now | Modern · Poppins / Inter |
+| Plastic raw materials | Products (Virgin / Recycled) | Get a Quote | Classic · Inter |
+| Clothing store | Collection | Shop on WhatsApp | Modern · Montserrat / Lato |
+| Boutique & tailoring | Collection (Ready to wear / Custom stitching) | Book Appointment | Elegant · Cormorant Garamond / Lato |
+| Beauty parlour & salon | Services | Book Appointment | Elegant · Playfair Display / Poppins |
+| Hydraulic & industrial equipment | Products (New / Reconditioned) | Get a Quote | Bold · Oswald / Open Sans |
+| Home-made products | Products | Order Now | Modern · Lora / Nunito |
+
+After onboarding, the customer can change all their text, categories, button text, theme, fonts and colour in
+**Admin → Website settings**. You can change a customer's type on their page in the super panel.
+
+**Adding a new type** (for example *Restaurant* or *Jewellery*): copy one block in `server/businessTypes.js`,
+change the words, then rebuild and restart. No other code changes are needed.
+
+## Themes and fonts
+
+Each customer site has its own look, set in **Admin → Website settings → Look & feel**:
+
+- **Themes:** Classic (dark banner), Modern (light, rounded), Elegant (cream, serif, square buttons), Bold (brand-colour banner, uppercase headings)
+- **Fonts:** a heading font and a text font from 14 Google Fonts, including Mukta for Indian languages
+- **Brand colour:** any colour
+
+The look applies only to the public website. The admin panels keep a plain, consistent style.
+Fonts are loaded from Google Fonts by the visitor's browser.
 
 ## Requirements
 
@@ -26,7 +64,13 @@ SEED_DEMO=true npm start           # http://localhost:3000
 ```
 
 - Super user: http://localhost:3000/super. On first start the login is printed in the console, or set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`.
-- Demo customer website: http://localhost:3000/demo. Its admin is http://localhost:3000/demo/admin (`demo@example.com` / `demo12345`).
+- `SEED_DEMO=true` creates sample websites you can show to prospects. Each admin is at `/<name>/admin`, password `demo12345`:
+  - `/demo`: plastic trader (`demo@example.com`)
+  - `/demo-salon`: beauty parlour (`demo-salon@example.com`)
+  - `/demo-boutique`: boutique (`demo-boutique@example.com`)
+  - `/demo-clothing`: clothing store (`demo-clothing@example.com`)
+  - `/demo-hydraulics`: hydraulic equipment (`demo-hydraulics@example.com`)
+  - `/demo-homemade`: home-made foods (`demo-homemade@example.com`)
 
 For development with live reload, run `npm run dev` (server) and `npm run dev:client` (Vite at :5173).
 
@@ -59,7 +103,7 @@ Use a Hostinger plan that includes **Node.js Web Apps** (Business web hosting or
    - `DATA_DIR=` **a folder outside the app folder**, for example `/home/u123456789/polytrade-data`. The database and uploaded photos live here. If it is inside the app folder, a redeploy can delete it. Ask Hostinger support which persistent path to use if you are unsure.
    - Optional: `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER`, `SMTP_PASSWORD` (a Hostinger email account) so customers get enquiry emails.
 4. **Deploy**, then open `https://yourplatform.com/super` and log in.
-5. **Add customers:** Customers → Add customer. Enter the company, the admin's email and password, the web address (`kaveri`), the plan and the payment. Send them the login details shown on screen.
+5. **Add customers:** Customers → Add customer. Choose the type of business, then enter the company, the admin's email and password, the web address (`kaveri`), the plan and the payment. Send them the login details shown on screen.
 
 ### Customer's own domain on Hostinger
 
@@ -97,6 +141,7 @@ Copy that folder regularly. If you copy while the app is running, also copy `pol
 server/             Node.js (Express) app
   index.js          entry point: static files, API, SEO tags, SPA fallback
   tenancy.js        works out which customer a request is for
+  businessTypes.js  business types, themes and fonts (add new types here)
   db.js             SQLite (node:sqlite) and migrations
   routes/           site (public), auth, admin (customer), super (you)
 client/             Vue 3 + Tailwind source
